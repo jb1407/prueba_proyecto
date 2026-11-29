@@ -62,7 +62,10 @@ Combat::Combat(Player* p, int depthSwapStart, int depthSwapEnd, bool flipX, floa
       FlipX(flipX),
       Rotation(rotation),
       MoveEndOrReset(moveEndOrReset),
-      FrameMoveEnd(frameMoveEnd) {}
+      FrameMoveEnd(frameMoveEnd)
+{
+    PlayerHurtbox = Hitbox(PlayerPosition.x, PlayerPosition.y, 115.0f, 200.0f, true);
+}
 
 void Combat::SetDepthSwapStart(int start) { DepthSwapStart = start; }
 void Combat::SetDepthSwapEnd(int end) { DepthSwapEnd = end; }
@@ -81,6 +84,177 @@ float Combat::GetRotation() const { return Rotation; }
 int Combat::GetFrameCounterMove() const { return FrameCounterMove; }
 bool Combat::GetIsBackward() const { return IsBackward; }
 const CombatManager& Combat::GetCombatManager() const { return PlayerCombat; }
+
+const Hitbox& Combat::GetPlayerHurtbox() const { return PlayerHurtbox; }
+const Hitbox& Combat::GetPunchHitbox() const { return PunchHitbox; }
+const Hitbox& Combat::GetSwordHitbox() const { return SwordHitbox; }
+
+void Combat::UpdatePlayerHurtbox()
+{
+    float hurtboxHeight = IsBackward ? 100.0f : 200.0f;
+    float hurtboxOffsetY = IsBackward ? 100.0f : 0.0f;
+    PlayerHurtbox = Hitbox(PlayerPosition.x, PlayerPosition.y + hurtboxOffsetY, 115.0f, hurtboxHeight, true);
+}
+
+void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, const std::function<void(float)>& onDealDamage)
+{
+    if (P == nullptr) return;
+
+    // 1. Punch temporal
+    Move* currentMove = PlayerCombat.GetCurrentMove();
+    if (IsKeyPressed(KEY_I) && (currentMove == nullptr || currentMove == P->GetMoveBase().Punch))
+    {
+        PunchActiveTimer = 0.22f;
+        PunchHitApplied = false;
+    }
+
+    if (PunchActiveTimer > 0.0f)
+    {
+        PunchActiveTimer -= dt;
+        if (PunchActiveTimer < 0.0f)
+            PunchActiveTimer = 0.0f;
+    }
+
+    bool punchWindowActive = (PunchActiveTimer > 0.0f && PunchActiveTimer < 0.18f);
+    PunchHitbox.SetActive(punchWindowActive);
+    if (punchWindowActive)
+    {
+        float hitX = FlipX
+                         ? (PlayerPosition.x - PunchHitbox.GetRect().width - 5.0f)
+                         : (PlayerPosition.x + 115.0f + 5.0f);
+        float hitY = PlayerPosition.y + 100.0f;
+        PunchHitbox.UpdatePosition(hitX, hitY, 0.0f, 0.0f);
+
+        if (!PunchHitApplied && PunchHitbox.CheckCollision(targetHurtboxRect))
+        {
+            if (onDealDamage) onDealDamage(10.0f);
+            PunchHitApplied = true;
+        }
+    }
+    else if (PunchActiveTimer == 0.0f)
+    {
+        PunchHitApplied = false;
+    }
+
+    // 2. Hitbox de espada NeonSwordRed
+    Weapon* activeWeapon = (P->GetActualWeapon() == Weapon1) ? P->GetWeapon1() : P->GetWeapon2();
+    Move* activeMove = PlayerCombat.GetCurrentMove();
+    int animFrame1 = PlayerCombat.GetAnimState().CurrentFrame1;
+
+    if (activeMove != LastSwordMove)
+    {
+        LastSwordMove = activeMove;
+        SwordHitApplied = false;
+    }
+
+    bool swordWindowActive = false;
+    bool centerOnPlayer = false;
+    float swordW = 130.0f;
+    float swordH = 55.0f;
+    float swordOffsetY = 55.0f;
+    float swordGapX = 5.0f;
+    float swordDamage = 15.0f;
+
+    if (P->GetIsAttack() && activeWeapon != nullptr && activeMove != nullptr)
+    {
+        MoveSetWeapons nsrMoves = activeWeapon->GetMoveSet();
+
+        if (activeMove == nsrMoves.Normal1)
+        { // Thrust
+            swordW = 200.0f;
+            swordH = 35.0f;
+            swordOffsetY = 120.0f;
+            swordGapX = 5.0f;
+            swordDamage = 15.0f;
+            swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 7);
+        }
+        else if (activeMove == nsrMoves.Normal2)
+        { // RotaryCut (trayectoria por frames)
+            swordDamage = 20.0f;
+
+            if (animFrame1 >= 1 && animFrame1 <= 2)
+            {
+                swordW = 140.0f;
+                swordH = 120.0f;
+                swordOffsetY = 10.0f;
+                swordGapX = -15.0f;
+                swordWindowActive = true;
+            }
+            else if (animFrame1 >= 3 && animFrame1 <= 5)
+            {
+                swordW = 200.0f;
+                swordH = 200.0f;
+                swordOffsetY = 0.0f;
+                swordGapX = 10.0f;
+                swordWindowActive = true;
+            }
+            else if (animFrame1 >= 6 && animFrame1 <= 8)
+            {
+                swordW = 140.0f;
+                swordH = 140.0f;
+                swordOffsetY = 55.0f;
+                swordGapX = 0.0f;
+                swordWindowActive = true;
+            }
+        }
+        else if (activeMove == nsrMoves.Special1)
+        { // CrimsonOrbit (efecto circular/envolvente)
+            centerOnPlayer = true;
+            swordW = 240.0f;
+            swordH = 220.0f;
+            swordDamage = 25.0f;
+            swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 11);
+        }
+        else if (activeMove == nsrMoves.Special2)
+        { // NeonBurst (efecto circular/ráfaga)
+            centerOnPlayer = true;
+            swordW = 240.0f;
+            swordH = 220.0f;
+            swordDamage = 28.0f;
+            swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 11);
+        }
+        else if (activeMove == nsrMoves.Ultimate)
+        { // PiercedByLight
+            swordW = 240.0f;
+            swordH = 90.0f;
+            swordOffsetY = 55.0f;
+            swordGapX = 0.0f;
+            swordDamage = 35.0f;
+            swordWindowActive = (animFrame1 >= 3 && animFrame1 <= 12);
+        }
+    }
+
+    if (swordWindowActive)
+    {
+        float sHitX = 0.0f;
+        float sHitY = 0.0f;
+
+        if (centerOnPlayer)
+        {
+            sHitX = (PlayerPosition.x + 57.5f) - (swordW * 0.5f);
+            sHitY = (PlayerPosition.y + 100.0f) - (swordH * 0.5f);
+        }
+        else
+        {
+            sHitX = FlipX
+                              ? (PlayerPosition.x - swordW - swordGapX)
+                              : (PlayerPosition.x + 115.0f + swordGapX);
+            sHitY = PlayerPosition.y + swordOffsetY;
+        }
+
+        SwordHitbox = Hitbox(sHitX, sHitY, swordW, swordH, true);
+
+        if (!SwordHitApplied && SwordHitbox.CheckCollision(targetHurtboxRect))
+        {
+            if (onDealDamage) onDealDamage(swordDamage);
+            SwordHitApplied = true;
+        }
+    }
+    else
+    {
+        SwordHitbox.SetActive(false);
+    }
+}
 
 void Combat::UpdateMoveBasePlayer1()
 {

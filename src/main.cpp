@@ -68,24 +68,11 @@ int main()
 
     Combat playerCombat(&player, 0, 0, false, 0.0f, false, 0);
 
-    Difficulty currentDiff = Difficulty::MEDIUM;
+    Difficulty currentDiff = Difficulty::HARD;
     auto enemy = std::make_unique<EnemyAI>(enemyStartX, enemyStartY, assetManager, currentDiff);
 
-    // Hitboxes / Hurtboxes de prueba
-    Hitbox playerHurtbox(PlayerPosition.x, PlayerPosition.y, 115.0f, 200.0f, true);
+    // Hurtbox del enemigo para recibir golpes del jugador
     Hitbox enemyHurtbox(enemy->GetPosition().x, enemy->GetPosition().y, 115.0f, 200.0f, true);
-
-    Hitbox playerPunchHitbox(0.0f, 0.0f, 55.0f, 45.0f, false);
-    Hitbox swordHitbox(0.0f, 0.0f, 130.0f, 55.0f, false);
-    Hitbox enemyAttackHitbox(0.0f, 0.0f, 55.0f, 45.0f, false);
-
-    float punchActiveTimer = 0.0f;
-    bool playerPunchHitApplied = false;
-    bool enemyAttackHitApplied = false;
-    bool wasEnemyAttacking = false;
-
-    Move *lastSwordMove = nullptr;
-    bool swordHitApplied = false;
 
     while (!WindowShouldClose())
     {
@@ -105,19 +92,6 @@ int main()
         {
             currentDiff = Difficulty::HARD;
             enemy = std::make_unique<EnemyAI>(enemy->GetPosition().x, enemy->GetPosition().y, assetManager, currentDiff);
-        }
-
-        // Detectar inicio de Punch (sin tocar CombatSystem.hpp)
-        if (IsKeyPressed(KEY_I) && !player.GetIsAttack())
-        {
-            punchActiveTimer = 0.22f;
-            playerPunchHitApplied = false;
-        }
-        if (punchActiveTimer > 0.0f)
-        {
-            punchActiveTimer -= dt;
-            if (punchActiveTimer < 0.0f)
-                punchActiveTimer = 0.0f;
         }
 
         // Mantener al jugador dentro de los límites de pantalla
@@ -151,185 +125,36 @@ int main()
         // Actualiza y dibuja al enemigo
         enemy->Update(playerCenter, player.GetIsAttack(), screenWidth, screenHeight);
 
-        // 1. Actualizar hurtboxes base (reduciendo a la mitad durante retroceso/deslizado)
-        bool isCrouchingBackward = playerCombat.GetIsBackward();
-        float playerHurtboxHeight = isCrouchingBackward ? 100.0f : 200.0f;
-        float playerHurtboxOffsetY = isCrouchingBackward ? 100.0f : 0.0f;
-        playerHurtbox = Hitbox(PlayerPosition.x, PlayerPosition.y + playerHurtboxOffsetY, 115.0f, playerHurtboxHeight, true);
+        // 1. Actualizar hurtboxes
+        playerCombat.UpdatePlayerHurtbox();
 
         bool isEnemyRetreating = (enemy->GetCurrentAction() == AIAction::RETREAT);
         float enemyHurtboxHeight = isEnemyRetreating ? 100.0f : 200.0f;
         float enemyHurtboxOffsetY = isEnemyRetreating ? 100.0f : 0.0f;
         enemyHurtbox = Hitbox(enemy->GetPosition().x, enemy->GetPosition().y + enemyHurtboxOffsetY, 115.0f, enemyHurtboxHeight, true);
 
-        // 2. Hitbox temporal de Punch del jugador
-        bool punchWindowActive = (punchActiveTimer > 0.0f && punchActiveTimer < 0.18f);
-        playerPunchHitbox.SetActive(punchWindowActive);
-        if (punchWindowActive)
+        // 2. Actualizar hitboxes y daño del jugador desde CombatSystem
+        playerCombat.UpdatePlayerHitboxes(dt, enemyHurtbox.GetRect(), [&](float dmg) {
+            enemy->TakeDamage(dmg);
+        });
+
+        // 3. Hitbox y daño del ataque del enemigo (encapsulados en EnemyAI)
+        enemy->UpdateAttackHitbox(playerCenter);
+        int enemyDamage = 0;
+        if (enemy->TryApplyAttackHit(playerCombat.GetPlayerHurtbox().GetRect(), enemyDamage))
         {
-            float hitX = playerCombat.GetFlipX()
-                             ? (PlayerPosition.x - playerPunchHitbox.GetRect().width - 5.0f)
-                             : (PlayerPosition.x + 115.0f + 5.0f);
-            float hitY = PlayerPosition.y + 55.0f;
-            playerPunchHitbox.UpdatePosition(hitX, hitY, 0.0f, 0.0f);
-
-            if (!playerPunchHitApplied && playerPunchHitbox.CheckCollision(enemyHurtbox.GetRect()))
-            {
-                enemy->TakeDamage(10.0f);
-                playerPunchHitApplied = true;
-            }
-        }
-        else if (punchActiveTimer == 0.0f)
-        {
-            playerPunchHitApplied = false;
-        }
-
-        // 2b. Hitbox de espada NeonSwordRed (Thrust, RotaryCut, CrimsonOrbit, NeonBurst, PiercedByLight)
-        Move *activeMove = playerCombat.GetCombatManager().GetCurrentMove();
-        int animFrame1 = playerCombat.GetCombatManager().GetAnimState().CurrentFrame1;
-
-        if (activeMove != lastSwordMove)
-        {
-            lastSwordMove = activeMove;
-            swordHitApplied = false;
-        }
-
-        bool swordWindowActive = false;
-        float swordW = 130.0f;
-        float swordH = 55.0f;
-        float swordOffsetY = 55.0f;
-        float swordGapX = 5.0f;
-        float swordDamage = 15.0f;
-
-        if (player.GetIsAttack() && activeMove != nullptr)
-        {
-            if (activeMove == nsrMoves.Normal1)
-            { // Thrust
-                swordW = 200.0f;
-                swordH = 35.0f;
-                swordOffsetY = 120.0f;
-                swordGapX = 5.0f;
-                swordDamage = 15.0f;
-                swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 7);
-            }
-            else if (activeMove == nsrMoves.Normal2)
-            { // RotaryCut (trayectoria por frames)
-                swordDamage = 20.0f;
-
-                if (animFrame1 >= 1 && animFrame1 <= 2)
-                {
-                    // Inicio del giro (parte alta / atrás)
-                    swordW = 140.0f;
-                    swordH = 120.0f;
-                    swordOffsetY = 10.0f;
-                    swordGapX = -15.0f;
-                    swordWindowActive = true;
-                }
-                else if (animFrame1 >= 3 && animFrame1 <= 5)
-                {
-                    // Barrido central / frontal (altura completa del personaje)
-                    swordW = 200.0f;
-                    swordH = 200.0f;
-                    swordOffsetY = 0.0f;
-                    swordGapX = 10.0f;
-                    swordWindowActive = true;
-                }
-                else if (animFrame1 >= 6 && animFrame1 <= 8)
-                {
-                    // Cierre del recorrido (zona media/baja)
-                    swordW = 140.0f;
-                    swordH = 140.0f;
-                    swordOffsetY = 55.0f;
-                    swordGapX = 0.0f;
-                    swordWindowActive = true;
-                }
-            }
-            else if (activeMove == nsrMoves.Special1)
-            { // CrimsonOrbit
-                swordW = 180.0f;
-                swordH = 130.0f;
-                swordOffsetY = 30.0f;
-                swordGapX = -15.0f;
-                swordDamage = 25.0f;
-                swordWindowActive = (animFrame1 >= 3 && animFrame1 <= 11);
-            }
-            else if (activeMove == nsrMoves.Special2)
-            { // NeonBurst
-                swordW = 200.0f;
-                swordH = 110.0f;
-                swordOffsetY = 40.0f;
-                swordGapX = -10.0f;
-                swordDamage = 28.0f;
-                swordWindowActive = (animFrame1 >= 3 && animFrame1 <= 11);
-            }
-            else if (activeMove == nsrMoves.Ultimate)
-            { // PiercedByLight
-                swordW = 240.0f;
-                swordH = 90.0f;
-                swordOffsetY = 55.0f;
-                swordGapX = 0.0f;
-                swordDamage = 35.0f;
-                swordWindowActive = (animFrame1 >= 3 && animFrame1 <= 12);
-            }
-        }
-
-        swordHitbox.SetActive(swordWindowActive);
-        if (swordWindowActive)
-        {
-            float sHitX = playerCombat.GetFlipX()
-                              ? (PlayerPosition.x - swordW - swordGapX)
-                              : (PlayerPosition.x + 115.0f + swordGapX);
-            float sHitY = PlayerPosition.y + swordOffsetY;
-            swordHitbox = Hitbox(sHitX, sHitY, swordW, swordH, true);
-
-            if (!swordHitApplied && swordHitbox.CheckCollision(enemyHurtbox.GetRect()))
-            {
-                enemy->TakeDamage(swordDamage);
-                swordHitApplied = true;
-            }
-        }
-
-        // 3. Hitbox de ataque del enemigo (ATTACK_LIGHT / ATTACK_HEAVY)
-        AIAction enemyAct = enemy->GetCurrentAction();
-        bool isEnemyAttacking = (enemyAct == AIAction::ATTACK_LIGHT || enemyAct == AIAction::ATTACK_HEAVY);
-
-        if (isEnemyAttacking && !wasEnemyAttacking)
-        {
-            enemyAttackHitApplied = false;
-        }
-        wasEnemyAttacking = isEnemyAttacking;
-
-        enemyAttackHitbox.SetActive(isEnemyAttacking);
-        if (isEnemyAttacking)
-        {
-            bool enemyFacesLeft = (enemy->GetPosition().x > PlayerPosition.x);
-            float eHitX = enemyFacesLeft
-                              ? (enemy->GetPosition().x - enemyAttackHitbox.GetRect().width - 5.0f)
-                              : (enemy->GetPosition().x + 115.0f + 5.0f);
-            float eHitY = enemy->GetPosition().y + 55.0f;
-            enemyAttackHitbox.UpdatePosition(eHitX, eHitY, 0.0f, 0.0f);
-
-            if (!enemyAttackHitApplied && enemyAttackHitbox.CheckCollision(playerHurtbox.GetRect()))
-            {
-                int dmg = (enemyAct == AIAction::ATTACK_HEAVY) ? 12 : 7;
-                if (player.GetHealth() > dmg)
-                    player.SetHealth(player.GetHealth() - dmg);
-                else
-                    player.SetHealth(0);
-                enemyAttackHitApplied = true;
-            }
-        }
-        else
-        {
-            enemyAttackHitApplied = false;
+            if (player.GetHealth() > enemyDamage)
+                player.SetHealth(player.GetHealth() - enemyDamage);
+            else
+                player.SetHealth(0);
         }
 
         // 4. Dibujar cajas para calibrar en pantalla
-        playerHurtbox.Draw(GREEN);
+        playerCombat.GetPlayerHurtbox().Draw(GREEN);
         enemyHurtbox.Draw(SKYBLUE);
-        playerPunchHitbox.Draw(RED);
-        swordHitbox.Draw(MAGENTA);
-        enemyAttackHitbox.Draw(ORANGE);
+        playerCombat.GetPunchHitbox().Draw(RED);
+        playerCombat.GetSwordHitbox().Draw(MAGENTA);
+        enemy->DrawAttackHitbox(ORANGE);
 
         const char *diffLabel =
             (currentDiff == Difficulty::EASY) ? "EASY" : (currentDiff == Difficulty::MEDIUM) ? "MEDIUM"

@@ -25,7 +25,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
         case Difficulty::EASY:
             speed = { 3.0f, 3.0f };
             reactionDelay = 0.35f;
-            attackRange = 50.0f;
+            attackRange = 140.0f;
             alertRange = 300.0f;
             damageMultiplier = 0.80f;
             break;
@@ -33,7 +33,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
         case Difficulty::MEDIUM:
             speed = { 4.0f, 4.0f };
             reactionDelay = 0.25f;
-            attackRange = 60.0f;
+            attackRange = 165.0f;
             alertRange = 450.0f;
             damageMultiplier = 1.00f;
             break;
@@ -41,7 +41,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
         case Difficulty::HARD:
             speed = { 5.0f, 5.0f };
             reactionDelay = 0.15f;
-            attackRange = 180.0f;
+            attackRange = 190.0f;
             alertRange = 600.0f;
             damageMultiplier = 1.25f;
             break;
@@ -54,10 +54,13 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
     moveDir = { 0.0f, 0.0f };
 
     CPUPosition = { startX, startY };
+    CPUOffSet1 = CPUPosition;
+    CPUOffSet2 = CPUPosition;
     position = CPUPosition;
     lastTargetPos = CPUPosition;
 
     moveSet = moveSetData.CharacterMoveSetDefault(assets, &CPUPosition);
+    weaponMoves = moveSetData.NeonSwordRedMoves(assets, &CPUPosition, &CPUOffSet1, &CPUOffSet2);
     cpuCombat.SetCurrentMove(moveSet.Standing);
 
     decisionTreeRoot = BuildDecisionTree(currentDifficulty);
@@ -77,20 +80,30 @@ MTreeNode<DecisionKey>* EnemyAI::BuildDecisionTree(Difficulty diff) {
 }
 
 MTreeNode<DecisionKey>* EnemyAI::BuildEasyTree() {
-    auto* leafAttack   = new MTreeNode<DecisionKey>(DecisionKey(AIAction::ATTACK_LIGHT));
-    auto* leafIdle     = new MTreeNode<DecisionKey>(DecisionKey(AIAction::IDLE));
-    auto* leafApproach = new MTreeNode<DecisionKey>(DecisionKey(AIAction::APPROACH));
+    auto* leafAttackLight = new MTreeNode<DecisionKey>(DecisionKey(AIAction::ATTACK_LIGHT));
+    auto* leafAttackHeavy = new MTreeNode<DecisionKey>(DecisionKey(AIAction::ATTACK_HEAVY));
+    auto* leafIdle        = new MTreeNode<DecisionKey>(DecisionKey(AIAction::IDLE));
+    auto* leafApproach    = new MTreeNode<DecisionKey>(DecisionKey(AIAction::APPROACH));
 
     const float atkRange = attackRange;
 
-    // 1. Dentro del rango: 65% ATTACK_LIGHT, 35% IDLE
+    // 1b. Sub-elección de ataque dentro del rango: ~69% Thrust, ~31% RotaryCut (20/65)
+    auto* nodeEasyAttackType = new MTreeNode<DecisionKey>(DecisionKey(
+        [](Vector2, Vector2, bool, int) {
+            return (std::rand() % 100) < 70;
+        }
+    ));
+    nodeEasyAttackType->append_child(leafAttackLight);
+    leafAttackLight->add_right_sibling(leafAttackHeavy);
+
+    // 1. Dentro del rango: 65% ataca (Thrust / RotaryCut), 35% IDLE
     auto* nodeCloseAttackChance = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int) {
             return (std::rand() % 100) < 65;
         }
     ));
-    nodeCloseAttackChance->append_child(leafAttack);
-    leafAttack->add_right_sibling(leafIdle);
+    nodeCloseAttackChance->append_child(nodeEasyAttackType);
+    nodeEasyAttackType->add_right_sibling(leafIdle);
 
     // 2. Fuera del rango: APPROACH
     auto* nodeCheckRange = new MTreeNode<DecisionKey>(DecisionKey(
@@ -114,19 +127,19 @@ MTreeNode<DecisionKey>* EnemyAI::BuildMediumTree() {
 
     const float atkRange = attackRange;
 
-    // 1. Elección de ataque: 75% golpe ligero, 25% golpe pesado en rango
+    // 1. Elección de ataque: 60% ATTACK_LIGHT (Thrust), 40% ATTACK_HEAVY (RotaryCut)
     auto* nodeAttackChoice = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int) {
-            return (std::rand() % 100) < 75;
+            return (std::rand() % 100) < 60;
         }
     ));
     nodeAttackChoice->append_child(leafAttackLight);
     leafAttackLight->add_right_sibling(leafAttackHeavy);
 
-    // 2. A corta distancia: 25% retrocede para dar aire, 75% ataca
+    // 2. A corta distancia: 20% retrocede para dar aire, 80% ataca
     auto* nodeCloseMix = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int) {
-            return (std::rand() % 100) < 25;
+            return (std::rand() % 100) < 20;
         }
     ));
     nodeCloseMix->append_child(leafRetreatClose);
@@ -151,10 +164,10 @@ MTreeNode<DecisionKey>* EnemyAI::BuildMediumTree() {
     nodeCloseRange->append_child(nodeCloseMix);
     nodeCloseMix->add_right_sibling(nodeFarMovement);
 
-    // 5. Retroceso solo si encadenas varios ataques seguidos (atkCount >= 5)
+    // 5. Retroceso solo si encadenas varios ataques seguidos (atkCount >= 6)
     auto* nodeCheckPressure = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int atkCount) {
-            return atkCount >= 5;
+            return atkCount >= 6;
         }
     ));
     nodeCheckPressure->append_child(leafRetreatPressure);
@@ -174,10 +187,10 @@ MTreeNode<DecisionKey>* EnemyAI::BuildHardTree() {
 
     const float atkRange = attackRange;
 
-    // 1. Elección de ataque (Ligero en rango corto, Pesado al límite)
+    // 1. Elección de ataque: en rango corto alterna (55% Thrust / 45% RotaryCut), al límite prioriza RotaryCut
     auto* nodeAttackChoice = new MTreeNode<DecisionKey>(DecisionKey(
         [atkRange](Vector2 pos, Vector2 pPos, bool, int) {
-            return IsWithinAttackRange(pos, pPos, atkRange);
+            return IsWithinAttackRange(pos, pPos, atkRange * 0.75f) && ((std::rand() % 100) < 55);
         }
     ));
     nodeAttackChoice->append_child(leafAttackLight);
@@ -201,28 +214,28 @@ MTreeNode<DecisionKey>* EnemyAI::BuildHardTree() {
     nodeFarAggression->append_child(leafDashForward);
     leafDashForward->add_right_sibling(leafApproach);
 
-    // 4. Rango táctico cercano (<= 150.0f)
+    // 4. Rango táctico cercano (<= atkRange)
     auto* nodeCloseRange = new MTreeNode<DecisionKey>(DecisionKey(
-        [](Vector2 pos, Vector2 pPos, bool, int) {
-            return DistanceBetween(pos, pPos) <= 150.0f;
+        [atkRange](Vector2 pos, Vector2 pPos, bool, int) {
+            return DistanceBetween(pos, pPos) <= atkRange;
         }
     ));
     nodeCloseRange->append_child(nodeTacticalMix);
     nodeTacticalMix->add_right_sibling(nodeFarAggression);
 
-    // 5. Presión por ataques sostenidos del jugador (atkCount >= 4)
+    // 5. Presión por ataques sostenidos del jugador (atkCount >= 5)
     auto* nodeCheckRetreat = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int atkCount) {
-            return atkCount >= 4;
+            return atkCount >= 5;
         }
     ));
     nodeCheckRetreat->append_child(leafRetreatGlobal);
     leafRetreatGlobal->add_right_sibling(nodeCloseRange);
 
-    // 6. Bloqueo defensivo solo si el jugador ataca cerca
+    // 6. Bloqueo defensivo solo si el jugador ataca muy cerca y con probabilidad moderada (35%)
     auto* nodeCheckBlock = new MTreeNode<DecisionKey>(DecisionKey(
         [atkRange](Vector2 pos, Vector2 pPos, bool attacking, int) {
-            return attacking && DistanceBetween(pos, pPos) <= (atkRange * 1.25f);
+            return attacking && DistanceBetween(pos, pPos) <= (atkRange * 0.85f) && ((std::rand() % 100) < 35);
         }
     ));
     nodeCheckBlock->append_child(leafBlock);
@@ -292,6 +305,10 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
             actionDurationTimer = 0.35f;
         } else if (currentAction == AIAction::DASH_FORWARD) {
             actionDurationTimer = 0.35f;
+        } else if (currentAction == AIAction::ATTACK_LIGHT) {
+            actionDurationTimer = 0.25f;
+        } else if (currentAction == AIAction::ATTACK_HEAVY) {
+            actionDurationTimer = 0.35f;
         }
     }
 
@@ -307,9 +324,116 @@ void EnemyAI::ClampToScreen(int screenWidth, int screenHeight) {
     position = CPUPosition;
 }
 
+void EnemyAI::ResetVisualOffsets() {
+    depthSwapStart = 0;
+    depthSwapEnd = 0;
+    CPUOffSet1 = CPUPosition;
+    CPUOffSet2 = CPUPosition;
+}
+
+void EnemyAI::ConfigureSwordVisuals(Move* mv) {
+    float dirSign = flipX ? -1.0f : 1.0f;
+    ResetVisualOffsets();
+
+    auto applyLayerOffset = [&](Vector2& layerPos, float baseX, float baseY, float flipXOff, float flipYOff) {
+        layerPos.x = CPUPosition.x + (baseX * dirSign) + (flipX ? flipXOff : 0.0f);
+        layerPos.y = CPUPosition.y + baseY + (flipX ? flipYOff : 0.0f);
+    };
+
+    if (mv == weaponMoves.Normal1) { // --- THRUST ---
+        depthSwapStart = 0;
+        depthSwapEnd = 0;
+        applyLayerOffset(CPUOffSet1, 5.0f, 125.0f, -115.0f, 0.0f);
+    } else if (mv == weaponMoves.Normal2) { // --- ROTARY CUT ---
+        depthSwapStart = 5;
+        depthSwapEnd = 12;
+        // A la derecha usa (-160, -90); a la izquierda compensamos el ancho del sprite (115) y el giro
+        applyLayerOffset(CPUOffSet1, -160.0f, -90.0f, -250.0f, 20.0f);
+    }
+}
+
 void EnemyAI::FaceTarget(Vector2 targetPos) {
-    if (targetPos.x < CPUPosition.x - 0.5f) flipX = true;
-    else if (targetPos.x > CPUPosition.x + 0.5f) flipX = false;
+    float enemyCenterX = CPUPosition.x + size.x * 0.5f;
+    if (targetPos.x < enemyCenterX - 0.5f) flipX = true;
+    else if (targetPos.x > enemyCenterX + 0.5f) flipX = false;
+}
+
+void EnemyAI::UpdateAttackHitbox(Vector2 targetCenter) {
+    bool isAttacking = (currentAction == AIAction::ATTACK_LIGHT || currentAction == AIAction::ATTACK_HEAVY);
+
+    if (isAttacking && !wasAttacking) {
+        attackHitApplied = false;
+    }
+    wasAttacking = isAttacking;
+
+    if (!isAttacking) {
+        attackHitbox.SetActive(false);
+        attackHitApplied = false;
+        return;
+    }
+
+    int frame = GetCurrentFrame1();
+    float w = 200.0f;
+    float h = 35.0f;
+    float offsetY = 120.0f;
+    float gapX = 5.0f;
+    bool windowActive = false;
+
+    if (IsUsingThrust()) {
+        w = 200.0f;
+        h = 35.0f;
+        offsetY = 120.0f;
+        gapX = 5.0f;
+        windowActive = (frame >= 2 && frame <= 7);
+    } else if (IsUsingRotaryCut()) {
+        if (frame >= 1 && frame <= 2) {
+            w = 140.0f;
+            h = 120.0f;
+            offsetY = 10.0f;
+            gapX = -15.0f;
+            windowActive = true;
+        } else if (frame >= 3 && frame <= 5) {
+            w = 200.0f;
+            h = 200.0f;
+            offsetY = 0.0f;
+            gapX = 10.0f;
+            windowActive = true;
+        } else if (frame >= 6 && frame <= 8) {
+            w = 140.0f;
+            h = 140.0f;
+            offsetY = 55.0f;
+            gapX = 0.0f;
+            windowActive = true;
+        }
+    }
+
+    attackHitbox.SetActive(windowActive);
+    if (!windowActive) {
+        return;
+    }
+
+    float enemyCenterX = CPUPosition.x + size.x * 0.5f;
+    bool enemyFacesLeft = (enemyCenterX > targetCenter.x);
+    float hitX = enemyFacesLeft
+                     ? (CPUPosition.x - w - gapX)
+                     : (CPUPosition.x + size.x + gapX);
+    float hitY = CPUPosition.y + offsetY;
+
+    attackHitbox = Hitbox(hitX, hitY, w, h, true);
+}
+
+bool EnemyAI::TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDamage) {
+    if (!attackHitbox.IsActive() || attackHitApplied) {
+        return false;
+    }
+
+    if (attackHitbox.CheckCollision(playerHurtboxRect)) {
+        outDamage = (currentAction == AIAction::ATTACK_HEAVY) ? 12 : 7;
+        attackHitApplied = true;
+        return true;
+    }
+
+    return false;
 }
 
 void EnemyAI::RunMove(Move* targetMove, float dx, float dy) {
@@ -318,6 +442,13 @@ void EnemyAI::RunMove(Move* targetMove, float dx, float dy) {
     Move* current = cpuCombat.GetCurrentMove();
     Animation* anim1 = targetMove->GetAnimation1();
     if (anim1 == nullptr) return;
+
+    bool isSwordMove = (targetMove == weaponMoves.Normal1 || targetMove == weaponMoves.Normal2);
+    if (isSwordMove) {
+        ConfigureSwordVisuals(targetMove);
+    } else {
+        ResetVisualOffsets();
+    }
 
     if (current != targetMove) {
         cpuCombat.SetCurrentMove(targetMove);
@@ -332,14 +463,23 @@ void EnemyAI::RunMove(Move* targetMove, float dx, float dy) {
     CPUPosition.y += dy;
     position = CPUPosition;
 
+    if (isSwordMove) {
+        ConfigureSwordVisuals(targetMove);
+    } else {
+        ResetVisualOffsets();
+    }
+
     cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, false);
 
     if (finishedAnim) {
         cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, true);
+        ResetVisualOffsets();
     }
 }
 
 void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int screenWidth, int screenHeight) {
+    (void)dt;
+
     Vector2 enemyCenter = {
         CPUPosition.x + size.x * 0.5f,
         CPUPosition.y + size.y * 0.5f
@@ -411,11 +551,18 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
             break;
         }
 
-        case AIAction::ATTACK_LIGHT:
+        case AIAction::ATTACK_LIGHT: {
+            moveDir = { 0.0f, 0.0f };
+            FaceTarget(targetPos);
+            RunMove(weaponMoves.Normal1, 0.0f, 0.0f);
+            ClampToScreen(screenWidth, screenHeight);
+            break;
+        }
+
         case AIAction::ATTACK_HEAVY: {
             moveDir = { 0.0f, 0.0f };
             FaceTarget(targetPos);
-            RunMove(moveSet.Punch, 0.0f, 0.0f);
+            RunMove(weaponMoves.Normal2, 0.0f, 0.0f);
             ClampToScreen(screenWidth, screenHeight);
             break;
         }

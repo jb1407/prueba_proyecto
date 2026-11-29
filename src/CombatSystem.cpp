@@ -78,6 +78,10 @@ int Combat::GetFrameMoveEnd() const { return FrameMoveEnd; }
 bool Combat::GetFlipX() const { return FlipX; }
 float Combat::GetRotation() const { return Rotation; }
 
+int Combat::GetFrameCounterMove() const { return FrameCounterMove; }
+bool Combat::GetIsBackward() const { return IsBackward; }
+const CombatManager& Combat::GetCombatManager() const { return PlayerCombat; }
+
 void Combat::UpdateMoveBasePlayer1()
 {
     MoveSetBase base = P->GetMoveBase();

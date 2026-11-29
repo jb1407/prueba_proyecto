@@ -60,6 +60,10 @@ class Combat //Las animaciones tienen multiples propiedades. Las mismas asi como
     bool GetFlipX() const;
     float GetRotation() const;
 
+    int GetFrameCounterMove() const;
+    bool GetIsBackward() const;
+    const CombatManager& GetCombatManager() const;
+
     void UpdateMoveBasePlayer1();
     void UpdateMoveNSRPlayer1();
 };

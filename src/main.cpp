@@ -26,6 +26,12 @@ namespace
             return "ATTACK_HEAVY";
         case AIAction::BLOCK:
             return "BLOCK";
+        case AIAction::ATTACK_PUNCH:
+            return "ATTACK_PUNCH";
+        case AIAction::SPECIAL_1:
+            return "SPECIAL_1 (CrimsonOrbit)";
+        case AIAction::SPECIAL_2:
+            return "SPECIAL_2 (NeonBurst)";
         default:
             return "UNKNOWN";
         }
@@ -68,7 +74,7 @@ int main()
 
     Combat playerCombat(&player, 0, 0, false, 0.0f, false, 0);
 
-    Difficulty currentDiff = Difficulty::HARD;
+    Difficulty currentDiff = Difficulty::MEDIUM;
     auto enemy = std::make_unique<EnemyAI>(enemyStartX, enemyStartY, assetManager, currentDiff);
 
     // Hurtbox del enemigo para recibir golpes del jugador

@@ -102,7 +102,16 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
 
     // 1. Punch temporal
     Move* currentMove = PlayerCombat.GetCurrentMove();
-    if (IsKeyPressed(KEY_I) && (currentMove == nullptr || currentMove == P->GetMoveBase().Punch))
+    Move* basePunch = P->GetMoveBase().Punch;
+
+    if (currentMove != basePunch && !P->GetIsAttack())
+    {
+        PunchActiveTimer = 0.0f;
+        PunchHitApplied = false;
+        PunchHitbox.SetActive(false);
+    }
+
+    if (IsKeyPressed(KEY_I) && (currentMove == nullptr || currentMove == basePunch))
     {
         PunchActiveTimer = 0.22f;
         PunchHitApplied = false;
@@ -222,6 +231,11 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
             swordDamage = 35.0f;
             swordWindowActive = (animFrame1 >= 3 && animFrame1 <= 12);
         }
+    }
+    else
+    {
+        SwordHitbox.SetActive(false);
+        SwordHitApplied = false;
     }
 
     if (swordWindowActive)

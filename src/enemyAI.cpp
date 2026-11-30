@@ -659,6 +659,8 @@ void EnemyAI::RunMove(Move* targetMove, float dx, float dy) {
     cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, false);
 
     if (finishedAnim) {
+        attackHitbox.SetActive(false);
+        attackHitApplied = false;
         cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, true);
         ResetVisualOffsets();
     }

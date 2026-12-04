@@ -57,7 +57,7 @@ class Player
     int Health;
     int Energy; //Usado Exclusivamente para activar las ultis, si un jugador logra un combo maximo, llega al 100 y puede activar el ultimate (solo en modo de combate 2)
     int ShieldEnergy; //El personaje podrá defenderse de ataques físicos, bloqueando todo el daño, pero ésta defensa se desgasta
-    int TimeStun; //Tiempo de Stun que druará el persoaje si su defensa es atravesada (se cancela si recibe un golpe despues)
+    int TimeStun; //Tiempo de Stun que durará el persoaje si su defensa es atravesada (se cancela si recibe un golpe despues)
 
     Weapon* Arm1;
     Weapon* Arm2;

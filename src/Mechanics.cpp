@@ -104,13 +104,13 @@ void Move::AnimationLogicAndDraw(int frameDepthSwapStart, int frameDepthSwapEnd,
 
             if(State->CurrentFrame1 >= frameDepthSwapStart && State->CurrentFrame1 < frameDepthSwapEnd)
             {
-                DrawTexturePro(Anim1->texture, SourceRec1, DestRec1, {0, 0}, rotation, WHITE);
                 DrawTexturePro(Anim2->texture, SourceRec2, DestRec2, {0, 0}, rotation, WHITE);
+                DrawTexturePro(Anim1->texture, SourceRec1, DestRec1, {0, 0}, rotation, WHITE);
             }
             else
             {  
-                DrawTexturePro(Anim2->texture, SourceRec2, DestRec2, {0, 0}, rotation, WHITE);   
                 DrawTexturePro(Anim1->texture, SourceRec1, DestRec1, {0, 0}, rotation, WHITE);
+                DrawTexturePro(Anim2->texture, SourceRec2, DestRec2, {0, 0}, rotation, WHITE);   
             }
 
             //Verificamos cual sprite debe paralizarse y cuales continuan (En caso de que en una animacion haya un sprite con mas fotogramas que otros)

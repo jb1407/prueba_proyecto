@@ -31,7 +31,7 @@ MoveSetWeapons MoveSetData::NeonSwordRedMoves(AssetManager& AssetManager, Vector
     Move* NeonBurst = new Move("NeonBurst", AssetManager.Search("NSR_Special2(Character)"), AssetManager.Search("NSR_Special2(Sword)"), AssetManager.Search("NSR_Special2(Courteous)"), V1, V2, V3);
     Move* PiercedByLight = new Move("PiercedByLight", AssetManager.Search("NSR_Ultimate(Character)"), AssetManager.Search("NSR_Ultimate(Sword)"), nullptr, V1, V2, nullptr);
 
-    Thrust->AddAllowedFollowUp("RotaryCut");
+    Thrust->AddAllowedFollowUp("RotaryCutusuuqj");
     RotaryCut->AddAllowedFollowUp("CrimsonOrbit");
     RotaryCut->AddAllowedFollowUp("NeonBurst");
     CrimsonOrbit->AddAllowedFollowUp("RotaryCut");

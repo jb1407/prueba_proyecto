@@ -1,80 +1,178 @@
 #include "hud.hpp"
+#include <algorithm>
 
-void HUD::Draw(int screenWidth, int screenHeight, float playerHealth, float playerMaxHealth, float enemyHealth, float enemyMaxHealth, Font menuFont) {
-    // Proporciones dinámicas basadas en el tamaño de la pantalla
-    float boxWidth = screenWidth * 0.30f; // 30% del ancho de la pantalla por cada caja de HUD
-    float boxHeight = 65.0f;             // Altura proporcional y cómoda
-    float padding = 35.0f;               // Margen de separación desde los bordes de la ventana
-    int numSegments = 8;                 // Número de bloques estilo arcade
+namespace {
+float Clamp01(float val) {
+    if (val < 0.0f) return 0.0f;
+    if (val > 1.0f) return 1.0f;
+    return val;
+}
 
-    // =========================================================================
-    // 1. HUD DEL JUGADOR (Esquina Superior Izquierda)
-    // =========================================================================
-    Rectangle playerBox = { padding, padding, boxWidth, boxHeight };
-    
-    // Fondo translúcido y marco exterior
-    DrawRectangleRec(playerBox, Fade(BLACK, 0.75f));
-    DrawRectangleLinesEx(playerBox, 2.5f, WHITE);
+void DrawSegmentedHealthBar(Rectangle rect, float hp, float maxHp, int segments, Color fillColor) {
+    DrawRectangleRec(rect, Fade(BLACK, 0.65f));
 
-    // Etiqueta "PLAYER" ubicada de forma fija a la izquierda sin tocar la barra
-    Vector2 playerTextPos = { playerBox.x + 20.0f, playerBox.y + (boxHeight - 22.0f) / 2.0f };
-    DrawTextEx(menuFont, "PLAYER", playerTextPos, 22.0f, 2.0f, WHITE);
+    float pct = (maxHp > 0.0f) ? Clamp01(hp / maxHp) : 0.0f;
+    DrawRectangleRec({ rect.x, rect.y, rect.width * pct, rect.height }, fillColor);
 
-    // Barra de vida del jugador (calculada dinámicamente al lado del texto)
-    float playerBarX = playerBox.x + 130.0f;
-    float playerBarY = playerBox.y + (boxHeight - 24.0f) / 2.0f;
-    float playerBarWidth = boxWidth - 150.0f;
-    float playerBarHeight = 24.0f;
-    
-    DrawRectangle(playerBarX, playerBarY, playerBarWidth, playerBarHeight, DARKGRAY);
-    DrawRectangleLines(playerBarX, playerBarY, playerBarWidth, playerBarHeight, WHITE);
-
-    // Porcentaje y relleno de vida
-    float playerHpPercent = playerHealth / playerMaxHealth;
-    if (playerHpPercent < 0.0f) playerHpPercent = 0.0f;
-    if (playerHpPercent > 1.0f) playerHpPercent = 1.0f;
-    
-    float playerFilledWidth = playerBarWidth * playerHpPercent;
-    DrawRectangle(playerBarX, playerBarY, playerFilledWidth, playerBarHeight, GREEN);
-
-    // Segmentos divisorios retro
-    float playerSegWidth = playerBarWidth / numSegments;
-    for (int i = 1; i < numSegments; i++) {
-        DrawLine(playerBarX + (i * playerSegWidth), playerBarY, playerBarX + (i * playerSegWidth), playerBarY + playerBarHeight, BLACK);
+    if (segments > 1) {
+        float segW = rect.width / static_cast<float>(segments);
+        for (int i = 1; i < segments; ++i) {
+            float lx = rect.x + (segW * static_cast<float>(i));
+            DrawLineV({ lx, rect.y }, { lx, rect.y + rect.height }, Fade(BLACK, 0.85f));
+        }
     }
 
-    // =========================================================================
-    // 2. HUD DEL ENEMIGO (Esquina Superior Derecha - Simétrico)
-    // =========================================================================
-    Rectangle enemyBox = { screenWidth - boxWidth - padding, padding, boxWidth, boxHeight };
-    
-    DrawRectangleRec(enemyBox, Fade(BLACK, 0.75f));
-    DrawRectangleLinesEx(enemyBox, 2.5f, WHITE);
+    DrawRectangleLinesEx(rect, 2.0f, WHITE);
+}
 
-    // Etiqueta "ENEMY" ubicada de forma fija al lado derecho de su caja
-    Vector2 enemyTextPos = { enemyBox.x + boxWidth - 115.0f, enemyBox.y + (boxHeight - 22.0f) / 2.0f };
-    DrawTextEx(menuFont, "ENEMY", enemyTextPos, 22.0f, 2.0f, WHITE);
+void DrawWeaponSlotBox(Rectangle box, const char* slotTag, Texture2D icon, bool hasItem, bool isInUse, Font font) {
+    float thickness = isInUse ? 4.0f : 1.8f;
+    Color borderColor = isInUse ? GOLD : (hasItem ? WHITE : LIGHTGRAY);
+    Color bgColor = isInUse ? Fade(GOLD, 0.16f) : Fade(BLACK, 0.65f);
 
-    // Barra de vida del enemigo ubicada a la izquierda dentro de su propia caja
-    float enemyBarX = enemyBox.x + 20.0f;
-    float enemyBarY = enemyBox.y + (boxHeight - 24.0f) / 2.0f;
-    float enemyBarWidth = boxWidth - 150.0f;
-    float enemyBarHeight = 24.0f;
-    
-    DrawRectangle(enemyBarX, enemyBarY, enemyBarWidth, enemyBarHeight, DARKGRAY);
-    DrawRectangleLines(enemyBarX, enemyBarY, enemyBarWidth, enemyBarHeight, WHITE);
+    DrawRectangleRec(box, bgColor);
 
-    // Porcentaje y relleno de vida del enemigo
-    float enemyHpPercent = enemyHealth / enemyMaxHealth;
-    if (enemyHpPercent < 0.0f) enemyHpPercent = 0.0f;
-    if (enemyHpPercent > 1.0f) enemyHpPercent = 1.0f;
+    if (hasItem && icon.id != 0) {
+        float pad = 6.0f;
+        float maxW = box.width - pad * 2.0f;
+        float maxH = box.height - pad * 2.0f;
+        float imgW = static_cast<float>(icon.width);
+        float imgH = static_cast<float>(icon.height);
+        float scale = std::min(maxW / imgW, maxH / imgH);
 
-    float enemyFilledWidth = enemyBarWidth * enemyHpPercent;
-    DrawRectangle(enemyBarX, enemyBarY, enemyFilledWidth, enemyBarHeight, RED);
+        float drawW = imgW * scale;
+        float drawH = imgH * scale;
 
-    // Segmentos divisorios de la barra del enemigo
-    float enemySegWidth = enemyBarWidth / numSegments;
-    for (int i = 1; i < numSegments; i++) {
-        DrawLine(enemyBarX + (i * enemySegWidth), enemyBarY, enemyBarX + (i * enemySegWidth), enemyBarY + enemyBarHeight, BLACK);
+        Rectangle src{ 0.0f, 0.0f, imgW, imgH };
+        Rectangle dst{ box.x + box.width * 0.5f, box.y + box.height * 0.5f, drawW, drawH };
+        DrawTexturePro(icon, src, dst, { drawW * 0.5f, drawH * 0.5f }, -35.0f, WHITE);
+    } else {
+        DrawTextEx(font, slotTag, { box.x + 6.0f, box.y + box.height * 0.5f - 7.0f }, 13.0f, 1.0f, GRAY);
     }
+
+    DrawRectangleLinesEx(box, thickness, borderColor);
+}
+
+void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alignRight, Font font) {
+    const float marginX = 28.0f;
+    const float marginY = 24.0f;
+    const float panelWidth = screenWidth * 0.34f;
+
+    const float labelHeight = 24.0f;
+    const float hpBarHeight = 20.0f;
+    const float hpGap = 5.0f;
+    const float lowerGap = 10.0f;
+
+    const float slotW = 54.0f;
+    const float slotH = 42.0f;
+    const float slotGap = 8.0f;
+    const float energyHeight = 10.0f;
+    const int hpSegments = 8;
+
+    float baseX = alignRight ? (static_cast<float>(screenWidth) - marginX - panelWidth) : marginX;
+    float y = marginY;
+
+    // 1. Etiqueta superior (PLAYER / ENEMY)
+    Vector2 labelPos = alignRight
+        ? Vector2{ baseX + panelWidth - 110.0f, y }
+        : Vector2{ baseX, y };
+    DrawTextEx(font, fighter.label ? fighter.label : "PLAYER", labelPos, 22.0f, 2.0f, WHITE);
+    y += labelHeight + 6.0f;
+
+    // 2. Dos barras de vida grandes segmentadas (mitad superior / mitad inferior)
+    float halfMaxHp = (fighter.maxHealth > 0.0f) ? (fighter.maxHealth * 0.5f) : 50.0f;
+    float topBarHp = std::min(fighter.health, halfMaxHp);
+    float bottomBarHp = std::max(0.0f, fighter.health - halfMaxHp);
+
+    Color hpColor = alignRight ? RED : GREEN;
+    Rectangle topHpRect{ baseX, y, panelWidth, hpBarHeight };
+    Rectangle botHpRect{ baseX, y + hpBarHeight + hpGap, panelWidth, hpBarHeight };
+
+    DrawSegmentedHealthBar(topHpRect, topBarHp, halfMaxHp, hpSegments, hpColor);
+    DrawSegmentedHealthBar(botHpRect, bottomBarHp, halfMaxHp, hpSegments, hpColor);
+
+    y += (hpBarHeight * 2.0f) + hpGap + lowerGap;
+
+    // 3. Cajas Weapon 1 / Weapon 2 + barra fina de energía alineada hasta el borde exterior de Weapon 2
+    float slotsTotalWidth = (slotW * 2.0f) + slotGap;
+    float energyWidth = std::max(60.0f, panelWidth - slotsTotalWidth - 12.0f);
+
+    if (!alignRight) {
+        // Izquierda: [Weapon 1] [Weapon 2]   [=== Barra energía alineada con Weapon 2 ===]
+        Rectangle w1Box{ baseX, y, slotW, slotH };
+        Rectangle w2Box{ baseX + slotW + slotGap, y, slotW, slotH };
+
+        bool w1Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 1);
+        bool w2Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 2);
+
+        DrawWeaponSlotBox(w1Box, "W1", fighter.weapon1Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 1, w1Active, font);
+        DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 2, w2Active, font);
+
+        float w2RightEdge = w2Box.x + w2Box.width;
+        float eWidth = std::max(40.0f, w2RightEdge - (w2Box.x + 12.0f));
+        float eX = w2RightEdge - eWidth;
+        float eY = y + (slotH - energyHeight) * 0.5f;
+
+        DrawRectangleRec({ eX, eY, eWidth, energyHeight }, Fade(BLACK, 0.7f));
+        float ePct = (fighter.maxEnergy > 0.0f) ? Clamp01(fighter.energy / fighter.maxEnergy) : 0.0f;
+        DrawRectangleRec({ eX, eY, eWidth * ePct, energyHeight }, SKYBLUE);
+        DrawRectangleLinesEx({ eX, eY, eWidth, energyHeight }, 1.5f, WHITE);
+    } else {
+        // Derecha (simétrico): [=== Barra energía alineada con Weapon 1 ===]   [Weapon 1] [Weapon 2]
+        float rightEdge = baseX + panelWidth;
+        Rectangle w2Box{ rightEdge - slotW, y, slotW, slotH };
+        Rectangle w1Box{ w2Box.x - slotGap - slotW, y, slotW, slotH };
+
+        bool w1Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 1);
+        bool w2Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 2);
+
+        DrawWeaponSlotBox(w1Box, "W1", fighter.weapon1Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 1, w1Active, font);
+        DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 2, w2Active, font);
+
+        float w1LeftEdge = w1Box.x;
+        float eWidth = std::max(40.0f, (w1LeftEdge - 12.0f) - baseX);
+        float eY = y + (slotH - energyHeight) * 0.5f;
+
+        DrawRectangleRec({ baseX, eY, eWidth, energyHeight }, Fade(BLACK, 0.7f));
+        float ePct = (fighter.maxEnergy > 0.0f) ? Clamp01(fighter.energy / fighter.maxEnergy) : 0.0f;
+        DrawRectangleRec({ baseX, eY, eWidth * ePct, energyHeight }, SKYBLUE);
+        DrawRectangleLinesEx({ baseX, eY, eWidth, energyHeight }, 1.5f, WHITE);
+    }
+}
+
+void DrawRemainingWeaponTimer(int screenWidth, int screenHeight, const FighterHUDState& fighter, bool alignRight, Font font) {
+    if (!fighter.hasWeapon || fighter.weaponTimer <= 0.0f) return;
+
+    const char* text = TextFormat("Tiempo restante: %.1fs", fighter.weaponTimer);
+    float fontSize = 20.0f;
+    Vector2 measured = MeasureTextEx(font, text, fontSize, 1.5f);
+
+    float marginX = 28.0f;
+    float marginY = 24.0f;
+    float x = alignRight
+        ? (static_cast<float>(screenWidth) - marginX - measured.x)
+        : marginX;
+    float y = static_cast<float>(screenHeight) - marginY - measured.y;
+
+    Rectangle pill{ x - 12.0f, y - 6.0f, measured.x + 24.0f, measured.y + 12.0f };
+    DrawRectangleRec(pill, Fade(BLACK, 0.75f));
+    DrawRectangleLinesEx(pill, 2.0f, GOLD);
+    DrawTextEx(font, text, { x, y }, fontSize, 1.5f, YELLOW);
+}
+} // namespace
+
+void HUD::Draw(
+    int screenWidth,
+    int screenHeight,
+    const FighterHUDState& leftFighter,
+    const FighterHUDState& rightFighter,
+    Font menuFont
+) {
+    Font fontToUse = (menuFont.texture.id != 0) ? menuFont : GetFontDefault();
+
+    DrawFighterPanel(screenWidth, leftFighter, false, fontToUse);
+    DrawFighterPanel(screenWidth, rightFighter, true, fontToUse);
+
+    DrawRemainingWeaponTimer(screenWidth, screenHeight, leftFighter, false, fontToUse);
+    DrawRemainingWeaponTimer(screenWidth, screenHeight, rightFighter, true, fontToUse);
 }

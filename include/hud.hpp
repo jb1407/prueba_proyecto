@@ -1,7 +1,27 @@
 #pragma once
 #include <raylib.h>
 
+struct FighterHUDState {
+    const char* label = "PLAYER";
+    float health = 100.0f;
+    float maxHealth = 100.0f;
+    float energy = 100.0f;
+    float maxEnergy = 100.0f;
+
+    bool hasWeapon = false;
+    int activeWeaponSlot = 1; // 1 = Weapon 1, 2 = Weapon 2
+    Texture2D weapon1Icon{};
+    Texture2D weapon2Icon{};
+    float weaponTimer = 0.0f;
+};
+
 class HUD {
 public:
-    static void Draw(int screenWidth, int screenHeight, float playerHealth, float playerMaxHealth, float enemyHealth, float enemyMaxHealth, Font menuFont);
+    static void Draw(
+        int screenWidth,
+        int screenHeight,
+        const FighterHUDState& leftFighter,
+        const FighterHUDState& rightFighter,
+        Font menuFont
+    );
 };

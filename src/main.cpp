@@ -6,6 +6,7 @@
 #include "enemyAI.hpp"
 #include "hitbox.hpp"
 #include "WeaponPickup.hpp"
+#include "hud.hpp"
 
 namespace
 {
@@ -57,6 +58,8 @@ int main()
 
     Texture2D swordPickupIcon = LoadTexture("assets/sprites/character/Weapons/NSR/NeonSwordRed.png");
     SetTextureFilter(swordPickupIcon, TEXTURE_FILTER_POINT);
+
+    Font hudFont = GetFontDefault();
 
     float playerStartX = screenWidth * 0.22f;
     float playerStartY = (screenHeight * 0.5f) - 100.0f;
@@ -212,24 +215,47 @@ int main()
         playerCombat.GetSwordHitbox().Draw(MAGENTA);
         enemy->DrawAttackHitbox(ORANGE);
 
+        // Dibujar HUD principal
+        bool playerHasWeapon = (player.GetWeapon1() != nullptr && playerWeaponTimer > 0.0f);
+        int activePlayerSlot = (player.GetActualWeapon() == Weapon2) ? 2 : 1;
+
+        FighterHUDState leftHud{
+            "PLAYER",
+            static_cast<float>(player.GetHealth()),
+            100.0f,
+            100.0f,
+            100.0f,
+            playerHasWeapon,
+            activePlayerSlot,
+            (playerHasWeapon && activePlayerSlot == 1) ? swordPickupIcon : Texture2D{},
+            (playerHasWeapon && activePlayerSlot == 2) ? swordPickupIcon : Texture2D{},
+            playerWeaponTimer};
+
+        FighterHUDState rightHud{
+            "ENEMY",
+            enemy->GetHealth(),
+            enemy->GetMaxHealth(),
+            100.0f,
+            100.0f,
+            enemy->HasWeapon(),
+            1,
+            enemy->HasWeapon() ? swordPickupIcon : Texture2D{},
+            Texture2D{},
+            enemy->GetWeaponTimer()};
+
+        HUD::Draw(screenWidth, screenHeight, leftHud, rightHud, hudFont);
+
+        // Línea compacta de depuración para dificultad/acción y controles
         const char *diffLabel =
             (currentDiff == Difficulty::EASY) ? "EASY" : (currentDiff == Difficulty::MEDIUM) ? "MEDIUM"
                                                                                              : "HARD";
-        const char *playerWeaponLabel = (player.GetWeapon1() != nullptr && playerWeaponTimer > 0.0f) ? "ARMADO" : "DESARMADO";
-        const char *enemyWeaponLabel = enemy->HasWeapon() ? "ARMADO" : "DESARMADO";
-
-        DrawText(TextFormat("Dif [1:EASY 2:MED 3:HARD]: %s | Jugador: %s (%.1fs) | CPU: %s (%.1fs)",
-                            diffLabel, playerWeaponLabel, playerWeaponTimer, enemyWeaponLabel, enemy->GetWeaponTimer()),
-                 20, 20, 20, YELLOW);
-        DrawText(TextFormat("HP Jugador: %d | HP Enemigo: %.0f | Accion CPU: %s",
-                            player.GetHealth(), enemy->GetHealth(), ActionToString(enemy->GetCurrentAction())),
-                 20, 50, 20, RAYWHITE);
-        DrawText(TextFormat("Jugador Pos: (%.0f, %.0f) | Enemigo Pos: (%.0f, %.0f)",
-                            PlayerPosition.x, PlayerPosition.y,
-                            enemy->GetPosition().x, enemy->GetPosition().y),
-                 20, 76, 18, LIGHTGRAY);
-        DrawText("WASD: Mover | I: Punch | O: Backward | U: Thrust -> U: RotaryCut", 20, 102, 18, LIGHTGRAY);
-        DrawText("D,S,D+U: CrimsonOrbit | D,A,D+U: NeonBurst (invierte si miras izq)", 20, 125, 18, LIGHTGRAY);
+        DrawText(TextFormat("Dif [1:EASY 2:MED 3:HARD]: %s | Accion CPU: %s",
+                            diffLabel, ActionToString(enemy->GetCurrentAction())),
+                 20, (int)(screenHeight * 0.18f), 18, YELLOW);
+        DrawText("WASD: Mover | I: Punch | O: Backward | U: Thrust -> U: RotaryCut",
+                 20, (int)(screenHeight * 0.18f) + 24, 16, LIGHTGRAY);
+        DrawText("D,S,D+U: CrimsonOrbit | D,A,D+U: NeonBurst",
+                 20, (int)(screenHeight * 0.18f) + 44, 16, LIGHTGRAY);
 
         EndDrawing();
     }

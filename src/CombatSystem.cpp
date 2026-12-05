@@ -404,6 +404,7 @@ void Combat::UpdateMoveBasePlayer1()
 }
 
 // Neon Sword Red Moves
+// Neon Sword Red Moves
 void Combat::UpdateMoveNSRPlayer1()
 {
     struct DirStep
@@ -546,6 +547,7 @@ void Combat::UpdateMoveNSRPlayer1()
             specialCount++;
         }
 
+        SwordHitApplied = false;
         PlayerCombat.SetPrevMove(PlayerCombat.GetCurrentMove());
         PlayerCombat.SetCurrentMove(next);
         if (!PlayerCombat.ValidateMove()) return;
@@ -579,7 +581,8 @@ void Combat::UpdateMoveNSRPlayer1()
         int total1 = current->GetAnimation1() ? current->GetAnimation1()->totalFrames : 1;
         int cancelFrame = (total1 * cancelPercent) / 100;
 
-        if (bufferedNext != nullptr && state.CurrentFrame1 >= cancelFrame)
+        // Solo encadena si el golpe actual de espada conectó (SwordHitApplied == true)
+        if (bufferedNext != nullptr && SwordHitApplied && state.CurrentFrame1 >= cancelFrame)
         {
             startMove(bufferedNext);
             PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
@@ -588,7 +591,7 @@ void Combat::UpdateMoveNSRPlayer1()
 
         if (animFinished(current, state))
         {
-            if (bufferedNext != nullptr)
+            if (bufferedNext != nullptr && SwordHitApplied)
             {
                 startMove(bufferedNext);
                 PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
@@ -604,6 +607,7 @@ void Combat::UpdateMoveNSRPlayer1()
             PlayerOffSet2  = PlayerPosition;
             bufferedNext   = nullptr;
             specialCount   = 0;
+            SwordHitApplied = false;
             P->SetIsAttack(false);
             return;
         }
@@ -615,6 +619,7 @@ void Combat::UpdateMoveNSRPlayer1()
     if (IsKeyPressed(KEY_U))
     {
         specialCount = 0;
+        SwordHitApplied = false;
         Move* initial = resolveMove(nullptr);
         if (initial == nsr.Normal1)
         {

@@ -420,12 +420,19 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
     if (readyToChainOrFinishAttack || canDecideNeutral) {
         AIAction nextAction = EvaluateTree(targetPos, isTargetAttacking);
 
+        // Si venimos de un ataque que NO conectó, no permitimos encadenar otro ataque
+        if (IsAttackAction(currentAction) && IsAttackAction(nextAction) && !attackHitApplied) {
+            nextAction = AIAction::IDLE;
+            comboStage = 0;
+        }
+
         // Validar encadenamiento usando CanChainInto cuando venimos de un golpe de espada
         Move* prevMove = GetMoveForAction(currentAction);
         Move* nextMove = GetMoveForAction(nextAction);
         if (comboStage >= 2 && prevMove != nullptr && nextMove != nullptr) {
             if (!prevMove->CanChainInto(nextMove->GetAtName())) {
                 nextAction = AIAction::IDLE;
+                comboStage = 0;
             }
         }
 
@@ -447,13 +454,16 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
             actionDurationTimer = 0.55f;
         } else if (currentAction == AIAction::RETREAT || currentAction == AIAction::BLOCK) {
             comboStage = 0;
+            attackHitApplied = false;
             currentAction = AIAction::RETREAT;
             actionDurationTimer = 0.35f;
         } else if (currentAction == AIAction::DASH_FORWARD) {
             comboStage = 0;
+            attackHitApplied = false;
             actionDurationTimer = 0.35f;
         } else {
             comboStage = 0;
+            attackHitApplied = false;
         }
     }
 

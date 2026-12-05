@@ -53,6 +53,8 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
     reactionTimer = 0.0f;
     actionDurationTimer = 0.0f;
     moveDir = { 0.0f, 0.0f };
+    hasWeapon = false;
+    weaponTimer = 0.0f;
 
     CPUPosition = { startX, startY };
     CPUOffSet1 = CPUPosition;
@@ -393,6 +395,12 @@ AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking) {
 void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth, int screenHeight) {
     float dt = GetFrameTime();
     lastTargetPos = targetPos;
+    if (hasWeapon) {
+    weaponTimer -= dt;
+    if (weaponTimer <= 0.0f) {
+        UnequipWeapon();
+    }
+}
 
     reactionTimer += dt;
     if (actionDurationTimer > 0.0f) {
@@ -419,6 +427,19 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
 
     if (readyToChainOrFinishAttack || canDecideNeutral) {
         AIAction nextAction = EvaluateTree(targetPos, isTargetAttacking);
+        bool isSwordAction = (nextAction == AIAction::ATTACK_LIGHT ||
+                      nextAction == AIAction::ATTACK_HEAVY ||
+                      nextAction == AIAction::SPECIAL_1 ||
+                      nextAction == AIAction::SPECIAL_2);
+        if (!hasWeapon && isSwordAction) {
+            nextAction = IsWithinAttackRange(
+                     { CPUPosition.x + size.x * 0.5f, CPUPosition.y + size.y * 0.5f },
+                     targetPos,
+                     attackRange)
+                     ? AIAction::ATTACK_PUNCH
+                     : AIAction::IDLE;
+            comboStage = 0;
+        }
 
         // Si venimos de un ataque que NO conectó, no permitimos encadenar otro ataque
         if (IsAttackAction(currentAction) && IsAttackAction(nextAction) && !attackHitApplied) {
@@ -465,6 +486,17 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
             comboStage = 0;
             attackHitApplied = false;
         }
+    }
+
+    if (!hasWeapon && (currentAction == AIAction::ATTACK_LIGHT ||
+                       currentAction == AIAction::ATTACK_HEAVY ||
+                       currentAction == AIAction::SPECIAL_1 ||
+                       currentAction == AIAction::SPECIAL_2)) {
+        currentAction = AIAction::IDLE;
+        comboStage = 0;
+        attackHitApplied = false;
+        attackHitbox.SetActive(false);
+        ResetVisualOffsets();
     }
 
     ExecuteAction(currentAction, targetPos, dt, screenWidth, screenHeight);
@@ -760,7 +792,11 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
         case AIAction::ATTACK_LIGHT: {
             moveDir = { 0.0f, 0.0f };
             FaceTarget(targetPos);
-            RunMove(weaponMoves.Normal1, 0.0f, 0.0f);
+            if (!hasWeapon) {
+                RunMove(moveSet.Standing, 0.0f, 0.0f);
+            } else {
+                RunMove(weaponMoves.Normal1, 0.0f, 0.0f);
+            }
             ClampToScreen(screenWidth, screenHeight);
             break;
         }
@@ -768,7 +804,11 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
         case AIAction::ATTACK_HEAVY: {
             moveDir = { 0.0f, 0.0f };
             FaceTarget(targetPos);
-            RunMove(weaponMoves.Normal2, 0.0f, 0.0f);
+            if (!hasWeapon) {
+                RunMove(moveSet.Standing, 0.0f, 0.0f);
+            } else {
+                RunMove(weaponMoves.Normal2, 0.0f, 0.0f);
+            }
             ClampToScreen(screenWidth, screenHeight);
             break;
         }
@@ -776,7 +816,11 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
         case AIAction::SPECIAL_1: {
             moveDir = { 0.0f, 0.0f };
             FaceTarget(targetPos);
-            RunMove(weaponMoves.Special1, 0.0f, 0.0f);
+            if (!hasWeapon) {
+                RunMove(moveSet.Standing, 0.0f, 0.0f);
+            } else {
+                RunMove(weaponMoves.Special1, 0.0f, 0.0f);
+            }
             ClampToScreen(screenWidth, screenHeight);
             break;
         }
@@ -784,7 +828,11 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
         case AIAction::SPECIAL_2: {
             moveDir = { 0.0f, 0.0f };
             FaceTarget(targetPos);
-            RunMove(weaponMoves.Special2, 0.0f, 0.0f);
+            if (!hasWeapon) {
+                RunMove(moveSet.Standing, 0.0f, 0.0f);
+            } else {
+                RunMove(weaponMoves.Special2, 0.0f, 0.0f);
+            }
             ClampToScreen(screenWidth, screenHeight);
             break;
         }
@@ -798,6 +846,30 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
             ClampToScreen(screenWidth, screenHeight);
             break;
         }
+    }
+}
+
+void EnemyAI::EquipWeapon(float duration) {
+    hasWeapon = true;
+    weaponTimer = (duration > 0.0f) ? duration : 15.0f;
+}
+
+void EnemyAI::UnequipWeapon() {
+    hasWeapon = false;
+    weaponTimer = 0.0f;
+    comboStage = 0;
+    attackHitApplied = false;
+    attackHitbox.SetActive(false);
+
+    if (currentAction == AIAction::ATTACK_LIGHT ||
+        currentAction == AIAction::ATTACK_HEAVY ||
+        currentAction == AIAction::SPECIAL_1 ||
+        currentAction == AIAction::SPECIAL_2) {
+        currentAction = AIAction::IDLE;
+        actionDurationTimer = 0.0f;
+        cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, true);
+        ResetVisualOffsets();
+        cpuCombat.SetCurrentMove(moveSet.Standing);
     }
 }
 

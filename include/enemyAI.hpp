@@ -65,6 +65,10 @@ private:
     float reactionDelay = 0.25f;
     float actionDurationTimer = 0.0f;
 
+    // Dentro de private:
+    bool hasWeapon = false;
+    float weaponTimer = 0.0f;
+
     // Estado del combo encadenable:
     // 0 = neutro, 1 = tras Punch, 2 = tras Thrust (Normal1), 3 = tras RotaryCut (Normal2)
     int comboStage = 0;
@@ -125,6 +129,12 @@ public:
     bool GetFlipX() const { return flipX; }
     Move* GetCurrentMove() const { return cpuCombat.GetCurrentMove(); }
     int GetCurrentFrame1() const { return cpuCombat.GetAnimState().CurrentFrame1; }
+    
+    void EquipWeapon(float duration = 15.0f);
+    void UnequipWeapon();
+    bool HasWeapon() const { return hasWeapon; }
+    float GetWeaponTimer() const { return weaponTimer; }
+
     bool IsUsingPunch() const { return cpuCombat.GetCurrentMove() == moveSet.Punch; }
     bool IsUsingThrust() const { return cpuCombat.GetCurrentMove() == weaponMoves.Normal1; }
     bool IsUsingRotaryCut() const { return cpuCombat.GetCurrentMove() == weaponMoves.Normal2; }

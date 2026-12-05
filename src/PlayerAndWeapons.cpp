@@ -32,6 +32,9 @@ void Player::SetTimeStun(int Stun){TimeStun = Stun;}
 void Player::SetShieldEnergy(int Shield){ShieldEnergy = Shield;}
 void Player::SetActualWeapon(ActualWeapon Act){ActArm = Act;}
 
+void Player::SetWeapon1(Weapon* NewArm1){Arm1 = NewArm1;}
+void Player::SetWeapon2(Weapon* NewArm2){Arm2 = NewArm2;}
+
 int Player::GetHealth() const{return Health;}
 int Player::GetEnergy() const{return Energy;}
 bool Player::GetIsAttack() const{return IsAttack;}

@@ -5,24 +5,10 @@
 #include "CombatSystem.hpp"
 #include "enemyAI.hpp"
 #include "hitbox.hpp"
+#include "WeaponPickup.hpp"
 
 namespace
 {
-    enum class PickupType
-    {
-        SWORD,
-        SPEAR
-    };
-
-    struct WeaponPickup
-    {
-        PickupType type = PickupType::SWORD;
-        Vector2 position = {0.0f, 0.0f};
-        float radius = 44.0f;
-        bool active = true;
-        Texture2D icon{};
-    };
-
     const char *ActionToString(AIAction action)
     {
         switch (action)
@@ -53,55 +39,6 @@ namespace
             return "UNKNOWN";
         }
     }
-
-    Vector2 GetRandomPickupPosition(int screenWidth, int screenHeight, float radius, Vector2 avoidPos)
-    {
-        const float marginX = radius + 60.0f;
-        const float minY = radius + 165.0f;
-        const float maxY = (float)screenHeight - radius - 60.0f;
-
-        Vector2 pos{0.0f, 0.0f};
-        for (int i = 0; i < 15; ++i)
-        {
-            pos.x = (float)GetRandomValue((int)marginX, (int)((float)screenWidth - marginX));
-            pos.y = (float)GetRandomValue((int)minY, (int)maxY);
-
-            float dx = pos.x - avoidPos.x;
-            float dy = pos.y - avoidPos.y;
-            float minDist = radius + 90.0f;
-            if ((dx * dx + dy * dy) >= (minDist * minDist))
-            {
-                break;
-            }
-        }
-        return pos;
-    }
-
-    void DrawWeaponPickup(const WeaponPickup &pickup)
-    {
-        if (!pickup.active)
-            return;
-
-        DrawCircleV(pickup.position, pickup.radius, Fade(GOLD, 0.25f));
-        DrawCircleLinesV(pickup.position, pickup.radius, GOLD);
-
-        if (pickup.icon.id != 0)
-        {
-            float maxDimension = pickup.radius * 1.45f;
-            float imgW = (float)pickup.icon.width;
-            float imgH = (float)pickup.icon.height;
-            float scale = maxDimension / ((imgW > imgH) ? imgW : imgH);
-
-            float drawW = imgW * scale;
-            float drawH = imgH * scale;
-
-            Rectangle src{0.0f, 0.0f, imgW, imgH};
-            Rectangle dst{pickup.position.x, pickup.position.y, drawW, drawH};
-            Vector2 origin{drawW * 0.5f, drawH * 0.5f};
-
-            DrawTexturePro(pickup.icon, src, dst, origin, -45.0f, WHITE);
-        }
-    }
 } // namespace
 
 int main()
@@ -114,7 +51,7 @@ int main()
     InitWindow(screenWidth, screenHeight, "Prueba EnemyAI - Neon Sword Red");
     SetTargetFPS(60);
 
-    // 1. Cargar assets (capacidad amplia para evitar colisiones excesivas en la tabla hash)
+    // 1. Cargar assets
     AssetManager assetManager(101);
     LoadAssetsToTable(assetManager);
 
@@ -131,48 +68,36 @@ int main()
     PlayerOffSet1 = PlayerPosition;
     PlayerOffSet2 = PlayerPosition;
 
-    // 2. Construir MoveSets (base + Neon Sword Red con offsets del jugador)
+    // 2. Construir MoveSets (base + Neon Sword Red)
     MoveSetData moveSetData;
     MoveSetBase playerMoveBase = moveSetData.CharacterMoveSetDefault(assetManager, &PlayerPosition);
     MoveSetWeapons nsrMoves = moveSetData.NeonSwordRedMoves(assetManager, &PlayerPosition, &PlayerOffSet1, &PlayerOffSet2);
 
     Weapon neonSwordRed("NeonSwordRed", nsrMoves, 0, true);
 
-    // Jugador arranca sin arma equipada hasta recoger el pickup
+    // Jugador arranca desarmado
     Player player(100, 0, 100, 0, nullptr, nullptr, false, playerMoveBase);
     player.SetActualWeapon(Weapon1);
 
     Combat playerCombat(&player, 0, 0, false, 0.0f, false, 0);
 
-    // Pickup inicial de espada (por ahora enfocado en SWORD mientras llega la lanza)
-    WeaponPickup weaponPickup;
-    weaponPickup.type = PickupType::SWORD;
-    weaponPickup.radius = 44.0f;
-    weaponPickup.active = true;
-    weaponPickup.icon = swordPickupIcon;
-    weaponPickup.position = GetRandomPickupPosition(
-        screenWidth,
-        screenHeight,
-        weaponPickup.radius,
-        {PlayerPosition.x + 57.5f, PlayerPosition.y + 100.0f});
+    // Pickup inicial de espada
+    WeaponPickup weaponPickup(PickupType::SWORD, swordPickupIcon, 44.0f, 0.5f);
+    weaponPickup.Spawn(screenWidth, screenHeight, {PlayerPosition.x + 57.5f, PlayerPosition.y + 100.0f});
 
-    // Reaparición tras recoger y temporizador de duración del arma equipada del jugador (15s)
-    const float respawnDelay = 0.5f;
     const float equipDuration = 15.0f;
-    float respawnTimer = 0.0f;
     float playerWeaponTimer = 0.0f;
 
-    Difficulty currentDiff = Difficulty::MEDIUM;
+    Difficulty currentDiff = Difficulty::HARD;
     auto enemy = std::make_unique<EnemyAI>(enemyStartX, enemyStartY, assetManager, currentDiff);
 
-    // Hurtbox del enemigo para recibir golpes del jugador y detectar pickups
     Hitbox enemyHurtbox(enemy->GetPosition().x, enemy->GetPosition().y, 115.0f, 200.0f, true);
 
     while (!WindowShouldClose())
     {
         float dt = GetFrameTime();
 
-        // Actualizar temporizador del arma equipada del jugador y retirarla al agotarse
+        // Actualizar temporizador del arma equipada del jugador
         if (playerWeaponTimer > 0.0f)
         {
             playerWeaponTimer -= dt;
@@ -188,25 +113,8 @@ int main()
             PlayerPosition.x + 57.5f,
             PlayerPosition.y + 100.0f};
 
-        // Reaparecer pickup en otra posición cada vez que fue recogido
-        if (!weaponPickup.active)
-        {
-            if (respawnTimer > 0.0f)
-            {
-                respawnTimer -= dt;
-            }
-
-            if (respawnTimer <= 0.0f)
-            {
-                respawnTimer = 0.0f;
-                weaponPickup.position = GetRandomPickupPosition(
-                    screenWidth,
-                    screenHeight,
-                    weaponPickup.radius,
-                    playerCenter);
-                weaponPickup.active = true;
-            }
-        }
+        // Actualizar reaparición del pickup
+        weaponPickup.Update(dt, screenWidth, screenHeight, playerCenter);
 
         if (IsKeyPressed(KEY_ONE))
         {
@@ -234,7 +142,6 @@ int main()
         if (PlayerPosition.y > (float)screenHeight - 200.0f)
             PlayerPosition.y = (float)screenHeight - 200.0f;
 
-        // Mantener offsets alineados cuando no se está ejecutando un ataque multicapa
         if (!player.GetIsAttack())
         {
             PlayerOffSet1 = PlayerPosition;
@@ -257,38 +164,24 @@ int main()
         float enemyHurtboxOffsetY = isEnemyRetreating ? 100.0f : 0.0f;
         enemyHurtbox = Hitbox(enemy->GetPosition().x, enemy->GetPosition().y + enemyHurtboxOffsetY, 115.0f, enemyHurtboxHeight, true);
 
-        // Dibujar pickup en el campo y comprobar recogida (jugador o enemigo)
-        DrawWeaponPickup(weaponPickup);
+        // Dibujar pickup y comprobar recogida (jugador o enemigo)
+        weaponPickup.Draw();
 
-        if (weaponPickup.active)
+        if (weaponPickup.TryCollect(playerCombat.GetPlayerHurtbox().GetRect()))
         {
-            bool pickedByPlayer = CheckCollisionCircleRec(weaponPickup.position, weaponPickup.radius, playerCombat.GetPlayerHurtbox().GetRect());
-            bool pickedByEnemy = CheckCollisionCircleRec(weaponPickup.position, weaponPickup.radius, enemyHurtbox.GetRect());
-
-            if (pickedByPlayer || pickedByEnemy)
-            {
-                weaponPickup.active = false;
-                respawnTimer = respawnDelay;
-
-                if (pickedByPlayer)
-                {
-                    player.SetWeapon1(&neonSwordRed);
-                    player.SetActualWeapon(Weapon1);
-                    playerWeaponTimer = equipDuration;
-                }
-                else
-                {
-                    enemy->EquipWeapon(equipDuration);
-                }
-            }
+            player.SetWeapon1(&neonSwordRed);
+            player.SetActualWeapon(Weapon1);
+            playerWeaponTimer = equipDuration;
+        }
+        else if (weaponPickup.TryCollect(enemyHurtbox.GetRect()))
+        {
+            enemy->EquipWeapon(equipDuration);
         }
 
-        // Actualiza y dibuja el moveset NSR (con fallback automático a movimiento base)
+        // Actualiza y dibuja jugador y enemigo
         playerCombat.UpdateMoveNSRPlayer1();
-
-        // Actualiza y dibuja al enemigo (evaluando si le conviene ir por el pickup)
         enemy->Update(playerCenter, player.GetIsAttack(), screenWidth, screenHeight,
-                      weaponPickup.active, weaponPickup.position);
+                      weaponPickup.IsActive(), weaponPickup.GetPosition());
 
         // Refrescar hurtbox del enemigo tras su movimiento del frame
         playerCombat.UpdatePlayerHurtbox();
@@ -297,12 +190,11 @@ int main()
         enemyHurtboxOffsetY = isEnemyRetreating ? 100.0f : 0.0f;
         enemyHurtbox = Hitbox(enemy->GetPosition().x, enemy->GetPosition().y + enemyHurtboxOffsetY, 115.0f, enemyHurtboxHeight, true);
 
-        // 2. Actualizar hitboxes y daño del jugador desde CombatSystem
+        // Hitboxes y daño
         playerCombat.UpdatePlayerHitboxes(dt, enemyHurtbox.GetRect(), [&](float dmg) {
             enemy->TakeDamage(dmg);
         });
 
-        // 3. Hitbox y daño del ataque del enemigo (encapsulados en EnemyAI)
         enemy->UpdateAttackHitbox(playerCenter);
         int enemyDamage = 0;
         if (enemy->TryApplyAttackHit(playerCombat.GetPlayerHurtbox().GetRect(), enemyDamage))
@@ -313,7 +205,7 @@ int main()
                 player.SetHealth(0);
         }
 
-        // 4. Dibujar cajas para calibrar en pantalla
+        // Dibujar cajas de calibración
         playerCombat.GetPlayerHurtbox().Draw(GREEN);
         enemyHurtbox.Draw(SKYBLUE);
         playerCombat.GetPunchHitbox().Draw(RED);

@@ -1,0 +1,83 @@
+#include "WeaponPickup.hpp"
+
+WeaponPickup::WeaponPickup(PickupType pickupType, Texture2D pickupIcon, float pickupRadius, float delay)
+    : type(pickupType),
+      position({ 0.0f, 0.0f }),
+      radius(pickupRadius),
+      active(true),
+      icon(pickupIcon),
+      respawnDelay(delay),
+      respawnTimer(0.0f) {}
+
+Vector2 WeaponPickup::GetRandomPosition(int screenWidth, int screenHeight, float radius, Vector2 avoidPos) {
+    const float marginX = radius + 60.0f;
+    const float minY = radius + 165.0f;
+    const float maxY = static_cast<float>(screenHeight) - radius - 60.0f;
+
+    Vector2 pos{ 0.0f, 0.0f };
+    for (int i = 0; i < 15; ++i) {
+        pos.x = static_cast<float>(GetRandomValue(static_cast<int>(marginX), static_cast<int>(static_cast<float>(screenWidth) - marginX)));
+        pos.y = static_cast<float>(GetRandomValue(static_cast<int>(minY), static_cast<int>(maxY)));
+
+        float dx = pos.x - avoidPos.x;
+        float dy = pos.y - avoidPos.y;
+        float minDist = radius + 90.0f;
+        if ((dx * dx + dy * dy) >= (minDist * minDist)) {
+            break;
+        }
+    }
+    return pos;
+}
+
+void WeaponPickup::Spawn(int screenWidth, int screenHeight, Vector2 avoidPos) {
+    position = GetRandomPosition(screenWidth, screenHeight, radius, avoidPos);
+    active = true;
+    respawnTimer = 0.0f;
+}
+
+void WeaponPickup::Update(float dt, int screenWidth, int screenHeight, Vector2 avoidPos) {
+    if (active) return;
+
+    if (respawnTimer > 0.0f) {
+        respawnTimer -= dt;
+    }
+
+    if (respawnTimer <= 0.0f) {
+        Spawn(screenWidth, screenHeight, avoidPos);
+    }
+}
+
+void WeaponPickup::Draw() const {
+    if (!active) return;
+
+    DrawCircleV(position, radius, Fade(GOLD, 0.25f));
+    DrawCircleLinesV(position, radius, GOLD);
+
+    if (icon.id != 0) {
+        float maxDimension = radius * 1.45f;
+        float imgW = static_cast<float>(icon.width);
+        float imgH = static_cast<float>(icon.height);
+        float scale = maxDimension / ((imgW > imgH) ? imgW : imgH);
+
+        float drawW = imgW * scale;
+        float drawH = imgH * scale;
+
+        Rectangle src{ 0.0f, 0.0f, imgW, imgH };
+        Rectangle dst{ position.x, position.y, drawW, drawH };
+        Vector2 origin{ drawW * 0.5f, drawH * 0.5f };
+
+        DrawTexturePro(icon, src, dst, origin, -45.0f, WHITE);
+    }
+}
+
+bool WeaponPickup::TryCollect(const Rectangle& hurtboxRect) {
+    if (!active) return false;
+
+    if (CheckCollisionCircleRec(position, radius, hurtboxRect)) {
+        active = false;
+        respawnTimer = respawnDelay;
+        return true;
+    }
+
+    return false;
+}

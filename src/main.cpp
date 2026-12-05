@@ -74,7 +74,7 @@ int main()
 
     Combat playerCombat(&player, 0, 0, false, 0.0f, false, 0);
 
-    Difficulty currentDiff = Difficulty::MEDIUM;
+    Difficulty currentDiff = Difficulty::HARD;
     auto enemy = std::make_unique<EnemyAI>(enemyStartX, enemyStartY, assetManager, currentDiff);
 
     // Hurtbox del enemigo para recibir golpes del jugador

@@ -17,8 +17,8 @@ bool IsWithinAttackRange(Vector2 pos, Vector2 targetPos, float atkRange) {
 EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty diff) {
     size = { 115.0f, 200.0f };
     currentDifficulty = diff;
-    health = 100.0f;
-    maxHealth = 100.0f;
+    health = 200.0f;
+    maxHealth = 200.0f;
     damageMultiplier = 1.0f;
 
     switch (currentDifficulty) {
@@ -27,7 +27,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
             reactionDelay = 0.35f;
             attackRange = 140.0f;
             alertRange = 300.0f;
-            damageMultiplier = 0.80f;
+            damageMultiplier = 1.0f;
             pickupSeekFactor = 0.80f;
             break;
 
@@ -45,7 +45,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
             reactionDelay = 0.15f;
             attackRange = 190.0f;
             alertRange = 600.0f;
-            damageMultiplier = 1.25f;
+            damageMultiplier = 1.0f;
             pickupSeekFactor = 1.50f;
             break;
     }
@@ -607,13 +607,13 @@ void EnemyAI::UpdateAttackHitbox(Vector2 targetCenter) {
         h = 45.0f;
         offsetY = 100.0f;
         gapX = 5.0f;
-        windowActive = (frame >= 2 && frame <= 6);
+        windowActive = (frame >= 2 && frame <= 3);
     } else if (IsUsingThrust()) {
         w = 200.0f;
         h = 35.0f;
         offsetY = 120.0f;
         gapX = 5.0f;
-        windowActive = (frame >= 2 && frame <= 7);
+        windowActive = (frame >= 2 && frame <= 4);
     } else if (IsUsingRotaryCut()) {
         if (frame >= 1 && frame <= 2) {
             w = 140.0f;
@@ -621,13 +621,13 @@ void EnemyAI::UpdateAttackHitbox(Vector2 targetCenter) {
             offsetY = 10.0f;
             gapX = -15.0f;
             windowActive = true;
-        } else if (frame >= 3 && frame <= 5) {
+        } else if (frame >= 3 && frame <= 4) {
             w = 200.0f;
             h = 200.0f;
             offsetY = 0.0f;
             gapX = 10.0f;
             windowActive = true;
-        } else if (frame >= 6 && frame <= 8) {
+        } else if (frame >= 5 && frame <= 6) {
             w = 140.0f;
             h = 140.0f;
             offsetY = 55.0f;
@@ -638,7 +638,7 @@ void EnemyAI::UpdateAttackHitbox(Vector2 targetCenter) {
         centerOnEnemy = true;
         w = 240.0f;
         h = 220.0f;
-        windowActive = (frame >= 2 && frame <= 11);
+        windowActive = (frame >= 4 && frame <= 8);
     }
 
     attackHitbox.SetActive(windowActive);
@@ -671,11 +671,11 @@ bool EnemyAI::TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDama
 
     if (attackHitbox.CheckCollision(playerHurtboxRect)) {
         if (currentAction == AIAction::SPECIAL_2) {
-            outDamage = 20;
+            outDamage = 15;
         } else if (currentAction == AIAction::SPECIAL_1) {
-            outDamage = 18;
+            outDamage = 15;
         } else if (currentAction == AIAction::ATTACK_HEAVY) {
-            outDamage = 12;
+            outDamage = 10;
         } else if (currentAction == AIAction::ATTACK_LIGHT) {
             outDamage = 7;
         } else {

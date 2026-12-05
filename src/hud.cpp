@@ -93,12 +93,27 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
 
     y += (hpBarHeight * 2.0f) + hpGap + lowerGap;
 
-    // 3. Cajas Weapon 1 / Weapon 2 + barra fina de energía alineada hasta el borde exterior de Weapon 2
-    float slotsTotalWidth = (slotW * 2.0f) + slotGap;
-    float energyWidth = std::max(60.0f, panelWidth - slotsTotalWidth - 12.0f);
+    // 3. Cajas Weapon 1 / Weapon 2 + barra fina de energía
+    float ePct = (fighter.maxEnergy > 0.0f) ? Clamp01(fighter.energy / fighter.maxEnergy) : 0.0f;
+    bool isUltimateReady = (ePct >= 1.0f);
+
+    Color energyColor = RED;
+    if (isUltimateReady) {
+        energyColor = SKYBLUE;
+    } else if (ePct >= 0.75f) {
+        energyColor = GREEN;
+    } else if (ePct >= 0.50f) {
+        energyColor = YELLOW;
+    } else if (ePct >= 0.25f) {
+        energyColor = ORANGE;
+    }
+
+    float finalH = isUltimateReady ? (energyHeight + 6.0f) : energyHeight;
+    float finalY = y + (slotH - finalH) * 0.5f;
+    float rightEdge = baseX + panelWidth;
 
     if (!alignRight) {
-        // Izquierda: [Weapon 1] [Weapon 2]   [=== Barra energía alineada con Weapon 2 ===]
+        // Izquierda: [W1] [W2]  -->  [=== Barra energía crece hacia la derecha ===]
         Rectangle w1Box{ baseX, y, slotW, slotH };
         Rectangle w2Box{ baseX + slotW + slotGap, y, slotW, slotH };
 
@@ -108,18 +123,15 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
         DrawWeaponSlotBox(w1Box, "W1", fighter.weapon1Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 1, w1Active, font);
         DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 2, w2Active, font);
 
-        float w2RightEdge = w2Box.x + w2Box.width;
-        float eWidth = std::max(40.0f, w2RightEdge - (w2Box.x + 12.0f));
-        float eX = w2RightEdge - eWidth;
-        float eY = y + (slotH - energyHeight) * 0.5f;
+        float startX = w2Box.x + w2Box.width + 12.0f;
+        float baseW = std::max(40.0f, rightEdge - startX);
+        float finalW = isUltimateReady ? (baseW + 10.0f) : baseW;
 
-        DrawRectangleRec({ eX, eY, eWidth, energyHeight }, Fade(BLACK, 0.7f));
-        float ePct = (fighter.maxEnergy > 0.0f) ? Clamp01(fighter.energy / fighter.maxEnergy) : 0.0f;
-        DrawRectangleRec({ eX, eY, eWidth * ePct, energyHeight }, SKYBLUE);
-        DrawRectangleLinesEx({ eX, eY, eWidth, energyHeight }, 1.5f, WHITE);
+        DrawRectangleRec({ startX, finalY, finalW, finalH }, Fade(BLACK, 0.75f));
+        DrawRectangleRec({ startX, finalY, finalW * ePct, finalH }, energyColor);
+        DrawRectangleLinesEx({ startX, finalY, finalW, finalH }, isUltimateReady ? 2.5f : 1.5f, isUltimateReady ? SKYBLUE : WHITE);
     } else {
-        // Derecha (simétrico): [=== Barra energía alineada con Weapon 1 ===]   [Weapon 1] [Weapon 2]
-        float rightEdge = baseX + panelWidth;
+        // Derecha (simétrico): [=== Barra energía ===]  <--  [W1] [W2]
         Rectangle w2Box{ rightEdge - slotW, y, slotW, slotH };
         Rectangle w1Box{ w2Box.x - slotGap - slotW, y, slotW, slotH };
 
@@ -130,13 +142,13 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
         DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 2, w2Active, font);
 
         float w1LeftEdge = w1Box.x;
-        float eWidth = std::max(40.0f, (w1LeftEdge - 12.0f) - baseX);
-        float eY = y + (slotH - energyHeight) * 0.5f;
+        float baseW = std::max(40.0f, (w1LeftEdge - 12.0f) - baseX);
+        float finalW = isUltimateReady ? (baseW + 10.0f) : baseW;
+        float finalX = isUltimateReady ? std::max(0.0f, baseX - 10.0f) : baseX;
 
-        DrawRectangleRec({ baseX, eY, eWidth, energyHeight }, Fade(BLACK, 0.7f));
-        float ePct = (fighter.maxEnergy > 0.0f) ? Clamp01(fighter.energy / fighter.maxEnergy) : 0.0f;
-        DrawRectangleRec({ baseX, eY, eWidth * ePct, energyHeight }, SKYBLUE);
-        DrawRectangleLinesEx({ baseX, eY, eWidth, energyHeight }, 1.5f, WHITE);
+        DrawRectangleRec({ finalX, finalY, finalW, finalH }, Fade(BLACK, 0.75f));
+        DrawRectangleRec({ finalX, finalY, finalW * ePct, finalH }, energyColor);
+        DrawRectangleLinesEx({ finalX, finalY, finalW, finalH }, isUltimateReady ? 2.5f : 1.5f, isUltimateReady ? SKYBLUE : WHITE);
     }
 }
 

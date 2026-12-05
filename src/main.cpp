@@ -78,9 +78,16 @@ int main()
 
     Weapon neonSwordRed("NeonSwordRed", nsrMoves, 0, true);
 
-    // Jugador arranca desarmado
-    Player player(100, 0, 100, 0, nullptr, nullptr, false, playerMoveBase);
+    // Jugador arranca desarmado y con energía en 0
+    const int playerMaxHealth = 200;
+    Player player(playerMaxHealth, 0, playerMaxHealth, 0, nullptr, nullptr, false, playerMoveBase);
     player.SetActualWeapon(Weapon1);
+
+    float playerEnergy = 0.0f;
+    float enemyEnergy = 0.0f;
+    const float maxEnergy = 100.0f;
+    const float energyPerHit = 20.0f;
+    bool ultimateReady = false;
 
     Combat playerCombat(&player, 0, 0, false, 0.0f, false, 0);
 
@@ -193,10 +200,22 @@ int main()
         enemyHurtboxOffsetY = isEnemyRetreating ? 100.0f : 0.0f;
         enemyHurtbox = Hitbox(enemy->GetPosition().x, enemy->GetPosition().y + enemyHurtboxOffsetY, 115.0f, enemyHurtboxHeight, true);
 
-        // Hitboxes y daño
+        // Hitboxes y daño (la energía sube cada vez que conectas un golpe al oponente)
+        bool hitConnectedThisFrame = false;
         playerCombat.UpdatePlayerHitboxes(dt, enemyHurtbox.GetRect(), [&](float dmg) {
             enemy->TakeDamage(dmg);
+            hitConnectedThisFrame = true;
         });
+
+        if (hitConnectedThisFrame && playerEnergy < maxEnergy)
+        {
+            playerEnergy += energyPerHit;
+            if (playerEnergy >= maxEnergy)
+            {
+                playerEnergy = maxEnergy;
+                ultimateReady = true;
+            }
+        }
 
         enemy->UpdateAttackHitbox(playerCenter);
         int enemyDamage = 0;
@@ -206,6 +225,13 @@ int main()
                 player.SetHealth(player.GetHealth() - enemyDamage);
             else
                 player.SetHealth(0);
+
+            if (enemyEnergy < maxEnergy)
+            {
+                enemyEnergy += energyPerHit;
+                if (enemyEnergy > maxEnergy)
+                    enemyEnergy = maxEnergy;
+            }
         }
 
         // Dibujar cajas de calibración
@@ -222,9 +248,9 @@ int main()
         FighterHUDState leftHud{
             "PLAYER",
             static_cast<float>(player.GetHealth()),
-            100.0f,
-            100.0f,
-            100.0f,
+            static_cast<float>(playerMaxHealth),
+            playerEnergy,
+            maxEnergy,
             playerHasWeapon,
             activePlayerSlot,
             (playerHasWeapon && activePlayerSlot == 1) ? swordPickupIcon : Texture2D{},
@@ -235,8 +261,8 @@ int main()
             "ENEMY",
             enemy->GetHealth(),
             enemy->GetMaxHealth(),
-            100.0f,
-            100.0f,
+            enemyEnergy,
+            maxEnergy,
             enemy->HasWeapon(),
             1,
             enemy->HasWeapon() ? swordPickupIcon : Texture2D{},
@@ -245,12 +271,13 @@ int main()
 
         HUD::Draw(screenWidth, screenHeight, leftHud, rightHud, hudFont);
 
-        // Línea compacta de depuración para dificultad/acción y controles
+        // Línea compacta de depuración para dificultad/acción/energía y controles
         const char *diffLabel =
             (currentDiff == Difficulty::EASY) ? "EASY" : (currentDiff == Difficulty::MEDIUM) ? "MEDIUM"
                                                                                              : "HARD";
-        DrawText(TextFormat("Dif [1:EASY 2:MED 3:HARD]: %s | Accion CPU: %s",
-                            diffLabel, ActionToString(enemy->GetCurrentAction())),
+        DrawText(TextFormat("Dif [1:EASY 2:MED 3:HARD]: %s | Accion CPU: %s | Energia: %.0f/%.0f%s",
+                            diffLabel, ActionToString(enemy->GetCurrentAction()),
+                            playerEnergy, maxEnergy, ultimateReady ? " [ULTIMATE LISTO]" : ""),
                  20, (int)(screenHeight * 0.18f), 18, YELLOW);
         DrawText("WASD: Mover | I: Punch | O: Backward | U: Thrust -> U: RotaryCut",
                  20, (int)(screenHeight * 0.18f) + 24, 16, LIGHTGRAY);

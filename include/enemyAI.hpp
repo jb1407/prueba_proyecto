@@ -54,8 +54,8 @@ private:
     Vector2 size;
     Vector2 moveDir = { 0.0f, 0.0f };
 
-    float health = 100.0f;
-    float maxHealth = 100.0f;
+    float health = 200.0f;
+    float maxHealth = 200.0f;
     float damageMultiplier = 1.0f;
 
     AIAction currentAction = AIAction::IDLE;

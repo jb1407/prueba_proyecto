@@ -100,9 +100,10 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
 {
     if (P == nullptr) return;
 
-    // 1. Punch temporal
+    // 1. Punch ligado al frame de animación (con respaldo corto si no hay animación activa)
     Move* currentMove = PlayerCombat.GetCurrentMove();
     Move* basePunch = P->GetMoveBase().Punch;
+    int animFrame1 = PlayerCombat.GetAnimState().CurrentFrame1;
 
     if (currentMove != basePunch && !P->GetIsAttack())
     {
@@ -113,7 +114,7 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
 
     if (IsKeyPressed(KEY_I) && (currentMove == nullptr || currentMove == basePunch))
     {
-        PunchActiveTimer = 0.22f;
+        PunchActiveTimer = 0.14f;
         PunchHitApplied = false;
     }
 
@@ -124,7 +125,16 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
             PunchActiveTimer = 0.0f;
     }
 
-    bool punchWindowActive = (PunchActiveTimer > 0.0f && PunchActiveTimer < 0.18f);
+    bool punchWindowActive = false;
+    if (P->GetIsAttack() && currentMove == basePunch && basePunch != nullptr && basePunch->GetAnimation1() != nullptr)
+    {
+        punchWindowActive = (animFrame1 >= 2 && animFrame1 <= 3);
+    }
+    else
+    {
+        punchWindowActive = (PunchActiveTimer > 0.03f && PunchActiveTimer < 0.09f);
+    }
+
     PunchHitbox.SetActive(punchWindowActive);
     if (punchWindowActive)
     {
@@ -136,19 +146,18 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
 
         if (!PunchHitApplied && PunchHitbox.CheckCollision(targetHurtboxRect))
         {
-            if (onDealDamage) onDealDamage(10.0f);
+            if (onDealDamage) onDealDamage(5.0f);
             PunchHitApplied = true;
         }
     }
-    else if (PunchActiveTimer == 0.0f)
+    else if (PunchActiveTimer == 0.0f && (!P->GetIsAttack() || currentMove != basePunch))
     {
         PunchHitApplied = false;
     }
 
-    // 2. Hitbox de espada NeonSwordRed
+    // 2. Hitbox de espada NeonSwordRed (ventanas ajustadas a CurrentFrame1)
     Weapon* activeWeapon = (P->GetActualWeapon() == Weapon1) ? P->GetWeapon1() : P->GetWeapon2();
     Move* activeMove = PlayerCombat.GetCurrentMove();
-    int animFrame1 = PlayerCombat.GetAnimState().CurrentFrame1;
 
     if (activeMove != LastSwordMove)
     {
@@ -162,7 +171,7 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
     float swordH = 55.0f;
     float swordOffsetY = 55.0f;
     float swordGapX = 5.0f;
-    float swordDamage = 15.0f;
+    float swordDamage = 7.0f;
 
     if (P->GetIsAttack() && activeWeapon != nullptr && activeMove != nullptr)
     {
@@ -174,12 +183,12 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
             swordH = 35.0f;
             swordOffsetY = 120.0f;
             swordGapX = 5.0f;
-            swordDamage = 15.0f;
-            swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 7);
+            swordDamage = 7.0f;
+            swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 4);
         }
         else if (activeMove == nsrMoves.Normal2)
         { // RotaryCut (trayectoria por frames)
-            swordDamage = 20.0f;
+            swordDamage = 10.0f;
 
             if (animFrame1 >= 1 && animFrame1 <= 2)
             {
@@ -189,7 +198,7 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
                 swordGapX = -15.0f;
                 swordWindowActive = true;
             }
-            else if (animFrame1 >= 3 && animFrame1 <= 5)
+            else if (animFrame1 >= 3 && animFrame1 <= 4)
             {
                 swordW = 200.0f;
                 swordH = 200.0f;
@@ -197,7 +206,7 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
                 swordGapX = 10.0f;
                 swordWindowActive = true;
             }
-            else if (animFrame1 >= 6 && animFrame1 <= 8)
+            else if (animFrame1 >= 5 && animFrame1 <= 6)
             {
                 swordW = 140.0f;
                 swordH = 140.0f;
@@ -211,16 +220,16 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
             centerOnPlayer = true;
             swordW = 240.0f;
             swordH = 220.0f;
-            swordDamage = 25.0f;
-            swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 11);
+            swordDamage = 15.0f;
+            swordWindowActive = (animFrame1 >= 4 && animFrame1 <= 8);
         }
         else if (activeMove == nsrMoves.Special2)
         { // NeonBurst (efecto circular/ráfaga)
             centerOnPlayer = true;
             swordW = 240.0f;
             swordH = 220.0f;
-            swordDamage = 28.0f;
-            swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 11);
+            swordDamage = 15.0f;
+            swordWindowActive = (animFrame1 >= 4 && animFrame1 <= 8);
         }
         else if (activeMove == nsrMoves.Ultimate)
         { // PiercedByLight
@@ -228,8 +237,8 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
             swordH = 90.0f;
             swordOffsetY = 55.0f;
             swordGapX = 0.0f;
-            swordDamage = 35.0f;
-            swordWindowActive = (animFrame1 >= 3 && animFrame1 <= 12);
+            swordDamage = 50.0f;
+            swordWindowActive = (animFrame1 >= 4 && animFrame1 <= 8);
         }
     }
     else

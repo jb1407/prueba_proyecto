@@ -31,6 +31,8 @@ namespace
             return "IDLE";
         case AIAction::APPROACH:
             return "APPROACH";
+        case AIAction::SEEK_PICKUP:
+            return "SEEK_PICKUP";
         case AIAction::DASH_FORWARD:
             return "DASH_FORWARD";
         case AIAction::RETREAT:
@@ -160,7 +162,7 @@ int main()
     float respawnTimer = 0.0f;
     float playerWeaponTimer = 0.0f;
 
-    Difficulty currentDiff = Difficulty::HARD;
+    Difficulty currentDiff = Difficulty::MEDIUM;
     auto enemy = std::make_unique<EnemyAI>(enemyStartX, enemyStartY, assetManager, currentDiff);
 
     // Hurtbox del enemigo para recibir golpes del jugador y detectar pickups
@@ -284,8 +286,9 @@ int main()
         // Actualiza y dibuja el moveset NSR (con fallback automático a movimiento base)
         playerCombat.UpdateMoveNSRPlayer1();
 
-        // Actualiza y dibuja al enemigo
-        enemy->Update(playerCenter, player.GetIsAttack(), screenWidth, screenHeight);
+        // Actualiza y dibuja al enemigo (evaluando si le conviene ir por el pickup)
+        enemy->Update(playerCenter, player.GetIsAttack(), screenWidth, screenHeight,
+                      weaponPickup.active, weaponPickup.position);
 
         // Refrescar hurtbox del enemigo tras su movimiento del frame
         playerCombat.UpdatePlayerHurtbox();

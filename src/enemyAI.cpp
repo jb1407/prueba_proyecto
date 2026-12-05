@@ -23,27 +23,30 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
 
     switch (currentDifficulty) {
         case Difficulty::EASY:
-            speed = { 3.5f, 3.5f };
+            speed = { 5.5f, 5.5f };
             reactionDelay = 0.35f;
             attackRange = 140.0f;
             alertRange = 300.0f;
             damageMultiplier = 0.80f;
+            pickupSeekFactor = 0.80f;
             break;
 
         case Difficulty::MEDIUM:
-            speed = { 4.5f, 4.5f };
+            speed = { 6.5f, 6.5f };
             reactionDelay = 0.25f;
             attackRange = 165.0f;
             alertRange = 450.0f;
             damageMultiplier = 1.00f;
+            pickupSeekFactor = 1.10f;
             break;
 
         case Difficulty::HARD:
-            speed = { 5.0f, 5.0f };
+            speed = { 8.0f, 8.0f };
             reactionDelay = 0.15f;
             attackRange = 190.0f;
             alertRange = 600.0f;
             damageMultiplier = 1.25f;
+            pickupSeekFactor = 1.50f;
             break;
     }
 
@@ -55,6 +58,8 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
     moveDir = { 0.0f, 0.0f };
     hasWeapon = false;
     weaponTimer = 0.0f;
+    hasActivePickup = false;
+    activePickupPos = { 0.0f, 0.0f };
 
     CPUPosition = { startX, startY };
     CPUOffSet1 = CPUPosition;
@@ -242,7 +247,7 @@ MTreeNode<DecisionKey>* EnemyAI::BuildMediumTree() {
     // A corta distancia: 20% retrocede para dar aire, 80% inicia ataque
     auto* nodeCloseMix = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int, int) {
-            return (std::rand() % 100) < 20;
+            return (std::rand() % 100) < 40;
         }
     ));
     nodeCloseMix->append_child(leafRetreatClose);
@@ -251,7 +256,7 @@ MTreeNode<DecisionKey>* EnemyAI::BuildMediumTree() {
     // A mayor distancia: prioriza APPROACH (75%) sobre DASH_FORWARD (25%)
     auto* nodeFarMovement = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int, int) {
-            return (std::rand() % 100) < 25;
+            return (std::rand() % 100) < 40;
         }
     ));
     nodeFarMovement->append_child(leafDashForward);
@@ -349,7 +354,11 @@ MTreeNode<DecisionKey>* EnemyAI::BuildHardTree() {
     return BuildComboChainSubtree(nodeCheckBlock, 75, 65);
 }
 
-AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking) {
+AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking,
+                               bool hasPickupActive, Vector2 pickupPos) {
+    hasActivePickup = hasPickupActive;
+    activePickupPos = pickupPos;
+
     if (isTargetAttacking) {
         playerAttackCounter++;
     } else {
@@ -358,15 +367,25 @@ AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking) {
         }
     }
 
+    Vector2 currentPos = {
+        CPUPosition.x + size.x * 0.5f,
+        CPUPosition.y + size.y * 0.5f
+    };
+
+    // Si está desarmado y el pickup está activo, evalúa si está más cerca del arma que del jugador
+    if (!hasWeapon && hasActivePickup && comboStage == 0) {
+        float distToPickup = DistanceBetween(currentPos, activePickupPos);
+        float distToPlayer = DistanceBetween(currentPos, targetPos);
+        if (distToPickup <= distToPlayer * pickupSeekFactor) {
+            return AIAction::SEEK_PICKUP;
+        }
+    }
+
     if (decisionTreeRoot == nullptr) {
         return AIAction::IDLE;
     }
 
     MTreeNode<DecisionKey>* current = decisionTreeRoot;
-    Vector2 currentPos = {
-        CPUPosition.x + size.x * 0.5f,
-        CPUPosition.y + size.y * 0.5f
-    };
 
     while (current != nullptr) {
         const DecisionKey& key = current->get_key();
@@ -392,15 +411,19 @@ AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking) {
     return AIAction::IDLE;
 }
 
-void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth, int screenHeight) {
+void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth, int screenHeight,
+                     bool hasPickupActive, Vector2 pickupPos) {
     float dt = GetFrameTime();
     lastTargetPos = targetPos;
+    hasActivePickup = hasPickupActive;
+    activePickupPos = pickupPos;
+
     if (hasWeapon) {
-    weaponTimer -= dt;
-    if (weaponTimer <= 0.0f) {
-        UnequipWeapon();
+        weaponTimer -= dt;
+        if (weaponTimer <= 0.0f) {
+            UnequipWeapon();
+        }
     }
-}
 
     reactionTimer += dt;
     if (actionDurationTimer > 0.0f) {
@@ -426,18 +449,18 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
     bool canDecideNeutral = (!IsAttackAction(currentAction) && reactionTimer >= reactionDelay && actionDurationTimer <= 0.0f);
 
     if (readyToChainOrFinishAttack || canDecideNeutral) {
-        AIAction nextAction = EvaluateTree(targetPos, isTargetAttacking);
+        AIAction nextAction = EvaluateTree(targetPos, isTargetAttacking, hasActivePickup, activePickupPos);
         bool isSwordAction = (nextAction == AIAction::ATTACK_LIGHT ||
-                      nextAction == AIAction::ATTACK_HEAVY ||
-                      nextAction == AIAction::SPECIAL_1 ||
-                      nextAction == AIAction::SPECIAL_2);
+                              nextAction == AIAction::ATTACK_HEAVY ||
+                              nextAction == AIAction::SPECIAL_1 ||
+                              nextAction == AIAction::SPECIAL_2);
         if (!hasWeapon && isSwordAction) {
             nextAction = IsWithinAttackRange(
-                     { CPUPosition.x + size.x * 0.5f, CPUPosition.y + size.y * 0.5f },
-                     targetPos,
-                     attackRange)
-                     ? AIAction::ATTACK_PUNCH
-                     : AIAction::IDLE;
+                             { CPUPosition.x + size.x * 0.5f, CPUPosition.y + size.y * 0.5f },
+                             targetPos,
+                             attackRange)
+                             ? AIAction::ATTACK_PUNCH
+                             : AIAction::IDLE;
             comboStage = 0;
         }
 
@@ -460,7 +483,10 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
         currentAction = nextAction;
         reactionTimer = 0.0f;
 
-        if (currentAction == AIAction::ATTACK_PUNCH) {
+        if (currentAction == AIAction::SEEK_PICKUP) {
+            comboStage = 0;
+            attackHitApplied = false;
+        } else if (currentAction == AIAction::ATTACK_PUNCH) {
             comboStage = 1;
             actionDurationTimer = 0.25f;
         } else if (currentAction == AIAction::ATTACK_LIGHT) {
@@ -720,6 +746,32 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
     float dist = std::sqrt(dx * dx + dy * dy);
 
     switch (action) {
+        case AIAction::SEEK_PICKUP: {
+            if (!hasWeapon && hasActivePickup) {
+                float pDx = activePickupPos.x - enemyCenter.x;
+                float pDy = activePickupPos.y - enemyCenter.y;
+                float pDist = std::sqrt(pDx * pDx + pDy * pDy);
+                if (pDist > 4.0f) {
+                    moveDir = { pDx / pDist, pDy / pDist };
+                    if (std::fabs(pDx) > 0.5f) {
+                        flipX = (activePickupPos.x < enemyCenter.x);
+                    }
+                    float vx = moveDir.x * speed.x;
+                    float vy = moveDir.y * speed.y;
+                    RunMove(moveSet.Walk, vx, vy);
+                } else {
+                    moveDir = { 0.0f, 0.0f };
+                    RunMove(moveSet.Standing, 0.0f, 0.0f);
+                }
+            } else {
+                moveDir = { 0.0f, 0.0f };
+                FaceTarget(targetPos);
+                RunMove(moveSet.Standing, 0.0f, 0.0f);
+            }
+            ClampToScreen(screenWidth, screenHeight);
+            break;
+        }
+
         case AIAction::APPROACH: {
             if (dist > 0.0001f) {
                 moveDir = { dx / dist, dy / dist };

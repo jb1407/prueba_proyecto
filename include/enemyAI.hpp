@@ -17,6 +17,7 @@ enum class Difficulty {
 enum class AIAction {
     IDLE,
     APPROACH,
+    SEEK_PICKUP,
     DASH_FORWARD,
     RETREAT,
     ATTACK_PUNCH,
@@ -65,9 +66,11 @@ private:
     float reactionDelay = 0.25f;
     float actionDurationTimer = 0.0f;
 
-    // Dentro de private:
+    // Estado de arma temporal y del pickup en el campo
     bool hasWeapon = false;
     float weaponTimer = 0.0f;
+    bool hasActivePickup = false;
+    Vector2 activePickupPos = { 0.0f, 0.0f };
 
     // Estado del combo encadenable:
     // 0 = neutro, 1 = tras Punch, 2 = tras Thrust (Normal1), 3 = tras RotaryCut (Normal2)
@@ -85,6 +88,7 @@ private:
     MoveSetBase moveSet;
     MoveSetWeapons weaponMoves{};
     CombatManager cpuCombat{ nullptr, nullptr, CombatMode::UnArmed };
+    float pickupSeekFactor = 1.0f;
 
     int depthSwapStart = 0;
     int depthSwapEnd = 0;
@@ -111,8 +115,10 @@ public:
     EnemyAI(float startX, float startY, AssetManager& assets, Difficulty diff = Difficulty::MEDIUM);
     ~EnemyAI();
 
-    void Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth, int screenHeight);
-    AIAction EvaluateTree(Vector2 targetPos, bool isTargetAttacking);
+    void Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth, int screenHeight,
+                bool hasPickupActive = false, Vector2 pickupPos = { 0.0f, 0.0f });
+    AIAction EvaluateTree(Vector2 targetPos, bool isTargetAttacking,
+                          bool hasPickupActive = false, Vector2 pickupPos = { 0.0f, 0.0f });
     void ExecuteAction(AIAction action, Vector2 targetPos, float dt, int screenWidth, int screenHeight);
 
     void TakeDamage(float amount);
@@ -129,7 +135,7 @@ public:
     bool GetFlipX() const { return flipX; }
     Move* GetCurrentMove() const { return cpuCombat.GetCurrentMove(); }
     int GetCurrentFrame1() const { return cpuCombat.GetAnimState().CurrentFrame1; }
-    
+
     void EquipWeapon(float duration = 15.0f);
     void UnequipWeapon();
     bool HasWeapon() const { return hasWeapon; }

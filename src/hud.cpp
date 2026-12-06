@@ -8,10 +8,20 @@ float Clamp01(float val) {
     return val;
 }
 
-void DrawSegmentedHealthBar(Rectangle rect, float hp, float maxHp, int segments, Color fillColor) {
+Color GetHealthBarColor(float pct) {
+    if (pct >= 1.0f) return DARKGREEN;
+    if (pct >= 0.75f) return LIME;
+    if (pct >= 0.50f) return YELLOW;
+    if (pct >= 0.25f) return ORANGE;
+    if (pct > 0.10f)  return RED;
+    return MAROON;
+}
+
+void DrawSegmentedHealthBar(Rectangle rect, float hp, float maxHp, int segments) {
     DrawRectangleRec(rect, Fade(BLACK, 0.65f));
 
     float pct = (maxHp > 0.0f) ? Clamp01(hp / maxHp) : 0.0f;
+    Color fillColor = GetHealthBarColor(pct);
     DrawRectangleRec({ rect.x, rect.y, rect.width * pct, rect.height }, fillColor);
 
     if (segments > 1) {
@@ -63,8 +73,8 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
     const float hpGap = 5.0f;
     const float lowerGap = 10.0f;
 
-    const float slotW = 54.0f;
-    const float slotH = 42.0f;
+    const float slotW = 64.0f;
+    const float slotH = 50.0f;
     const float slotGap = 8.0f;
     const float energyHeight = 10.0f;
     const int hpSegments = 8;
@@ -79,17 +89,16 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
     DrawTextEx(font, fighter.label ? fighter.label : "PLAYER", labelPos, 22.0f, 2.0f, WHITE);
     y += labelHeight + 6.0f;
 
-    // 2. Dos barras de vida grandes segmentadas (mitad superior / mitad inferior)
+    // 2. Dos barras de vida grandes segmentadas (cada barra evalúa su propio color)
     float halfMaxHp = (fighter.maxHealth > 0.0f) ? (fighter.maxHealth * 0.5f) : 50.0f;
     float topBarHp = std::min(fighter.health, halfMaxHp);
     float bottomBarHp = std::max(0.0f, fighter.health - halfMaxHp);
 
-    Color hpColor = alignRight ? RED : GREEN;
     Rectangle topHpRect{ baseX, y, panelWidth, hpBarHeight };
     Rectangle botHpRect{ baseX, y + hpBarHeight + hpGap, panelWidth, hpBarHeight };
 
-    DrawSegmentedHealthBar(topHpRect, topBarHp, halfMaxHp, hpSegments, hpColor);
-    DrawSegmentedHealthBar(botHpRect, bottomBarHp, halfMaxHp, hpSegments, hpColor);
+    DrawSegmentedHealthBar(topHpRect, topBarHp, halfMaxHp, hpSegments);
+    DrawSegmentedHealthBar(botHpRect, bottomBarHp, halfMaxHp, hpSegments);
 
     y += (hpBarHeight * 2.0f) + hpGap + lowerGap;
 

@@ -303,11 +303,11 @@ int main()
         }
 
         // Dibujar cajas de calibración
-        /*playerCombat.GetPlayerHurtbox().Draw(GREEN);
-        enemyHurtbox.Draw(SKYBLUE);
-        playerCombat.GetPunchHitbox().Draw(RED);
-        playerCombat.GetSwordHitbox().Draw(MAGENTA);
-        enemy->DrawAttackHitbox(ORANGE);*/
+        //playerCombat.GetPlayerHurtbox().Draw(GREEN);
+        //playerCombat.GetPunchHitbox().Draw(RED);
+        //playerCombat.GetSwordHitbox().Draw(MAGENTA);
+        //enemyHurtbox.Draw(SKYBLUE);
+        //enemy->DrawAttackHitbox(ORANGE);
 
         // Dibujar HUD principal
         bool playerHasWeapon = (player.GetWeapon1() != nullptr && playerWeaponTimer > 0.0f);

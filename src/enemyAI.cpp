@@ -136,10 +136,10 @@ MTreeNode<DecisionKey>* EnemyAI::BuildComboChainSubtree(
     nodePickSpecial->append_child(leafSpecial1);
     leafSpecial1->add_right_sibling(leafSpecial2);
 
-    // 2. Tras RotaryCut (stage 3): ¿remata con especial o termina el combo?
+    // 2. Tras RotaryCut (stage 3): margen de rango amplio y buena chance de rematar con especial
     auto* nodeRotaryFollowUp = new MTreeNode<DecisionKey>(DecisionKey(
         [atkRange, specialChance](Vector2 pos, Vector2 pPos, bool, int, int) {
-            return IsWithinAttackRange(pos, pPos, atkRange * 1.15f) && ((std::rand() % 100) < specialChance);
+            return IsWithinAttackRange(pos, pPos, atkRange * 1.45f) && ((std::rand() % 100) < specialChance);
         }
     ));
     nodeRotaryFollowUp->append_child(nodePickSpecial);
@@ -148,7 +148,7 @@ MTreeNode<DecisionKey>* EnemyAI::BuildComboChainSubtree(
     // 3. Tras Thrust (stage 2): ¿encadena a RotaryCut o termina el combo?
     auto* nodeThrustFollowUp = new MTreeNode<DecisionKey>(DecisionKey(
         [atkRange, followUpChance](Vector2 pos, Vector2 pPos, bool, int, int) {
-            return IsWithinAttackRange(pos, pPos, atkRange * 1.10f) && ((std::rand() % 100) < followUpChance);
+            return IsWithinAttackRange(pos, pPos, atkRange * 1.25f) && ((std::rand() % 100) < followUpChance);
         }
     ));
     nodeThrustFollowUp->append_child(leafChainRotary);
@@ -158,7 +158,7 @@ MTreeNode<DecisionKey>* EnemyAI::BuildComboChainSubtree(
     int punchToThrustChance = followUpChance / 2;
     auto* nodePunchFollowUp = new MTreeNode<DecisionKey>(DecisionKey(
         [atkRange, punchToThrustChance](Vector2 pos, Vector2 pPos, bool, int, int) {
-            return IsWithinAttackRange(pos, pPos, atkRange) && ((std::rand() % 100) < punchToThrustChance);
+            return IsWithinAttackRange(pos, pPos, atkRange * 1.10f) && ((std::rand() % 100) < punchToThrustChance);
         }
     ));
     nodePunchFollowUp->append_child(leafChainThrust);
@@ -282,7 +282,7 @@ MTreeNode<DecisionKey>* EnemyAI::BuildMediumTree() {
     leafRetreatPressure->add_right_sibling(nodeCloseRange);
 
     // En MEDIUM: 60% encadena a RotaryCut, 45% remata con especial
-    return BuildComboChainSubtree(nodeCheckPressure, 60, 45);
+    return BuildComboChainSubtree(nodeCheckPressure, 65, 50);
 }
 
 MTreeNode<DecisionKey>* EnemyAI::BuildHardTree() {
@@ -351,7 +351,7 @@ MTreeNode<DecisionKey>* EnemyAI::BuildHardTree() {
     leafBlock->add_right_sibling(nodeCheckRetreat);
 
     // En HARD: 75% encadena a RotaryCut, 65% remata con CrimsonOrbit / NeonBurst
-    return BuildComboChainSubtree(nodeCheckBlock, 75, 65);
+    return BuildComboChainSubtree(nodeCheckBlock, 80, 65);
 }
 
 AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking,
@@ -464,8 +464,11 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
             comboStage = 0;
         }
 
-        // Si venimos de un ataque que NO conectó, no permitimos encadenar otro ataque
-        if (IsAttackAction(currentAction) && IsAttackAction(nextAction) && !attackHitApplied) {
+        // Si venimos de un ataque que NO conectó, no permitimos encadenar otro ataque,
+        // excepto rematar con un especial tras ATTACK_HEAVY (RotaryCut)
+        bool isSpecialFinisherFromHeavy = (currentAction == AIAction::ATTACK_HEAVY) &&
+                                          (nextAction == AIAction::SPECIAL_1 || nextAction == AIAction::SPECIAL_2);
+        if (IsAttackAction(currentAction) && IsAttackAction(nextAction) && !attackHitApplied && !isSpecialFinisherFromHeavy) {
             nextAction = AIAction::IDLE;
             comboStage = 0;
         }

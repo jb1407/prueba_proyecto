@@ -40,6 +40,22 @@ namespace
             return "UNKNOWN";
         }
     }
+
+    // Gancho listo para sincronizar color de escenario / música según la ronda activa (1..3)
+    Color GetRoundStageColor(int round)
+    {
+        switch (round)
+        {
+        case 1:
+            return (Color){110, 116, 130, 255};
+        case 2:
+            return (Color){88, 102, 134, 255};
+        case 3:
+            return (Color){128, 86, 98, 255};
+        default:
+            return (Color){110, 116, 130, 255};
+        }
+    }
 } // namespace
 
 int main()
@@ -87,6 +103,12 @@ int main()
     float enemyEnergy = 0.0f;
     const float maxEnergy = 100.0f;
 
+    // Cronómetro central de 3 rondas
+    int currentRound = 1;
+    const int maxRounds = 3;
+    const float roundDuration = 60.0f;
+    float roundTimer = roundDuration;
+
     // Hitstun corto (0.20s) + invulnerabilidad con titileo (1.0s)
     float playerHitStunTimer = 0.0f;
     const float playerHitStunDuration = 0.20f;
@@ -115,6 +137,24 @@ int main()
     while (!WindowShouldClose())
     {
         float dt = GetFrameTime();
+
+        // Actualizar cronómetro y avance entre rondas (1 a 3)
+        if (player.GetHealth() > 0 && enemy->GetHealth() > 0.0f)
+        {
+            roundTimer -= dt;
+            if (roundTimer <= 0.0f)
+            {
+                if (currentRound < maxRounds)
+                {
+                    currentRound++;
+                    roundTimer = roundDuration;
+                }
+                else
+                {
+                    roundTimer = 0.0f;
+                }
+            }
+        }
 
         if (playerHitStunTimer > 0.0f)
         {
@@ -199,7 +239,7 @@ int main()
             PlayerPosition.y + 100.0f};
 
         BeginDrawing();
-        ClearBackground((Color){110, 116, 130, 255});
+        ClearBackground(GetRoundStageColor(currentRound));
 
         // Actualizar hurtboxes antes de revisar recogida del pickup
         playerCombat.UpdatePlayerHurtbox();
@@ -302,14 +342,7 @@ int main()
             }
         }
 
-        // Dibujar cajas de calibración
-        //playerCombat.GetPlayerHurtbox().Draw(GREEN);
-        //playerCombat.GetPunchHitbox().Draw(RED);
-        //playerCombat.GetSwordHitbox().Draw(MAGENTA);
-        //enemyHurtbox.Draw(SKYBLUE);
-        //enemy->DrawAttackHitbox(ORANGE);
-
-        // Dibujar HUD principal
+        // Dibujar HUD principal con cronómetro central de 3 rondas
         bool playerHasWeapon = (player.GetWeapon1() != nullptr && playerWeaponTimer > 0.0f);
         int activePlayerSlot = (player.GetActualWeapon() == Weapon2) ? 2 : 1;
 
@@ -337,7 +370,7 @@ int main()
             Texture2D{},
             enemy->GetWeaponTimer()};
 
-        HUD::Draw(screenWidth, screenHeight, leftHud, rightHud, hudFont);
+        HUD::Draw(screenWidth, screenHeight, leftHud, rightHud, hudFont, currentRound, maxRounds, roundTimer);
 
         // Línea compacta de depuración para dificultad/acción/energía y controles
         const char *diffLabel =

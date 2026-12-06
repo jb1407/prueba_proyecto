@@ -1,5 +1,6 @@
 #include "hud.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace {
 float Clamp01(float val) {
@@ -17,20 +18,12 @@ Color GetHealthBarColor(float pct) {
     return MAROON;
 }
 
-void DrawSegmentedHealthBar(Rectangle rect, float hp, float maxHp, int segments) {
+void DrawSegmentedHealthBar(Rectangle rect, float hp, float maxHp) {
     DrawRectangleRec(rect, Fade(BLACK, 0.65f));
 
     float pct = (maxHp > 0.0f) ? Clamp01(hp / maxHp) : 0.0f;
     Color fillColor = GetHealthBarColor(pct);
     DrawRectangleRec({ rect.x, rect.y, rect.width * pct, rect.height }, fillColor);
-
-    if (segments > 1) {
-        float segW = rect.width / static_cast<float>(segments);
-        for (int i = 1; i < segments; ++i) {
-            float lx = rect.x + (segW * static_cast<float>(i));
-            DrawLineV({ lx, rect.y }, { lx, rect.y + rect.height }, Fade(BLACK, 0.85f));
-        }
-    }
 
     DrawRectangleLinesEx(rect, 2.0f, WHITE);
 }
@@ -97,8 +90,8 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
     Rectangle topHpRect{ baseX, y, panelWidth, hpBarHeight };
     Rectangle botHpRect{ baseX, y + hpBarHeight + hpGap, panelWidth, hpBarHeight };
 
-    DrawSegmentedHealthBar(topHpRect, topBarHp, halfMaxHp, hpSegments);
-    DrawSegmentedHealthBar(botHpRect, bottomBarHp, halfMaxHp, hpSegments);
+    DrawSegmentedHealthBar(topHpRect, topBarHp, halfMaxHp);
+    DrawSegmentedHealthBar(botHpRect, bottomBarHp, halfMaxHp);
 
     y += (hpBarHeight * 2.0f) + hpGap + lowerGap;
 
@@ -161,6 +154,42 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
     }
 }
 
+void DrawCenterRoundClock(int screenWidth, int currentRound, int maxRounds, float roundTimer, Font font) {
+    int clampedRound = std::max(1, std::min(currentRound, maxRounds));
+    int secondsLeft = std::max(0, static_cast<int>(std::ceil(roundTimer)));
+
+    const char* roundText = TextFormat("ROUND %d", clampedRound);
+    const char* timeText = TextFormat("%02d", secondsLeft);
+
+    float roundFontSize = 20.0f;
+    float timeFontSize = 64.0f;
+
+    Vector2 roundSize = MeasureTextEx(font, roundText, roundFontSize, 1.5f);
+    Vector2 timeSize = MeasureTextEx(font, timeText, timeFontSize, 2.0f);
+
+    float boxW = std::max(150.0f, std::max(roundSize.x, timeSize.x) + 28.0f);
+    float boxH = 160.0f;
+    float boxX = (static_cast<float>(screenWidth) - boxW) * 0.5f;
+    float boxY = 40.0f;
+
+    Rectangle box{ boxX, boxY, boxW, boxH };
+    Color timerColor = (secondsLeft <= 10) ? RED : WHITE;
+    Color borderColor = (secondsLeft <= 10) ? RED : GOLD;
+
+    DrawRectangleRec(box, Fade(BLACK, 0.75f));
+    DrawRectangleLinesEx(box, 3.0f, borderColor);
+
+    float roundX = boxX + (boxW - roundSize.x) * 0.5f;
+    float roundY = boxY + 12.0f;
+    DrawTextEx(font, roundText, { roundX, roundY }, roundFontSize, 1.5f, GOLD);
+
+    float lowerAreaTop = roundY + roundSize.y;
+    float lowerAreaHeight = (boxY + boxH) - lowerAreaTop;
+    float timeX = boxX + (boxW - timeSize.x) * 0.5f;
+    float timeY = lowerAreaTop + (lowerAreaHeight - timeSize.y) * 0.5f;
+    DrawTextEx(font, timeText, { timeX, timeY }, timeFontSize, 2.0f, timerColor);
+}
+
 void DrawRemainingWeaponTimer(int screenWidth, int screenHeight, const FighterHUDState& fighter, bool alignRight, Font font) {
     if (!fighter.hasWeapon || fighter.weaponTimer <= 0.0f) return;
 
@@ -187,13 +216,27 @@ void HUD::Draw(
     int screenHeight,
     const FighterHUDState& leftFighter,
     const FighterHUDState& rightFighter,
-    Font menuFont
+    Font menuFont,
+    int currentRound,
+    int maxRounds,
+    float roundTimer
 ) {
     Font fontToUse = (menuFont.texture.id != 0) ? menuFont : GetFontDefault();
 
     DrawFighterPanel(screenWidth, leftFighter, false, fontToUse);
     DrawFighterPanel(screenWidth, rightFighter, true, fontToUse);
+    DrawCenterRoundClock(screenWidth, currentRound, maxRounds, roundTimer, fontToUse);
 
     DrawRemainingWeaponTimer(screenWidth, screenHeight, leftFighter, false, fontToUse);
     DrawRemainingWeaponTimer(screenWidth, screenHeight, rightFighter, true, fontToUse);
+}
+
+void HUD::Draw(
+    int screenWidth,
+    int screenHeight,
+    const FighterHUDState& leftFighter,
+    const FighterHUDState& rightFighter,
+    Font menuFont
+) {
+    HUD::Draw(screenWidth, screenHeight, leftFighter, rightFighter, menuFont, 1, 3, 60.0f);
 }

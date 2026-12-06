@@ -18,10 +18,20 @@ struct FighterHUDState {
 class HUD {
 public:
     static void Draw(
-        int screenWidth,
-        int screenHeight,
-        const FighterHUDState& leftFighter,
-        const FighterHUDState& rightFighter,
-        Font menuFont
-    );
+    int screenWidth,
+    int screenHeight,
+    const FighterHUDState& leftFighter,
+    const FighterHUDState& rightFighter,
+    Font menuFont,
+    int currentRound,
+    int maxRounds,
+    float roundTimer
+);
+static void Draw(
+    int screenWidth,
+    int screenHeight,
+    const FighterHUDState& leftFighter,
+    const FighterHUDState& rightFighter,
+    Font menuFont
+);
 };

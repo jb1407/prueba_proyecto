@@ -146,7 +146,7 @@ public:
     bool IsUsingRotaryCut() const { return cpuCombat.GetCurrentMove() == weaponMoves.Normal2; }
     bool IsUsingCrimsonOrbit() const { return cpuCombat.GetCurrentMove() == weaponMoves.Special1; }
     bool IsUsingNeonBurst() const { return cpuCombat.GetCurrentMove() == weaponMoves.Special2; }
-    bool TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDamage);
+    bool TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDamage, float& outEnergyGain);
     const Hitbox& GetAttackHitbox() const { return attackHitbox; }
     void DrawAttackHitbox(Color color = ORANGE) const { attackHitbox.Draw(color); }
 };

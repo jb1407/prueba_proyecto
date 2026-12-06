@@ -81,10 +81,14 @@ public:
     const Hitbox& GetPunchHitbox() const;
     const Hitbox& GetSwordHitbox() const;
 
+    void ForceNeutralOnHitStun();
+    void RenderStunnedPose();
+
     void UpdatePlayerHurtbox();
-    void UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, const std::function<void(float)>& onDealDamage);
+    void UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, const std::function<void(float, float)>& onDealDamage);
 
     void UpdateMoveBasePlayer1();
     void UpdateMoveNSRPlayer1();
 };
+
 #endif

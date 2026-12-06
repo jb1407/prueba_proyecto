@@ -28,7 +28,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
             attackRange = 140.0f;
             alertRange = 300.0f;
             damageMultiplier = 1.0f;
-            pickupSeekFactor = 0.80f;
+            pickupSeekFactor = 1.0f;
             break;
 
         case Difficulty::MEDIUM:
@@ -37,7 +37,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
             attackRange = 165.0f;
             alertRange = 450.0f;
             damageMultiplier = 1.00f;
-            pickupSeekFactor = 1.10f;
+            pickupSeekFactor = 1.30f;
             break;
 
         case Difficulty::HARD:
@@ -46,7 +46,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
             attackRange = 190.0f;
             alertRange = 600.0f;
             damageMultiplier = 1.0f;
-            pickupSeekFactor = 1.50f;
+            pickupSeekFactor = 1.75f;
             break;
     }
 
@@ -253,10 +253,10 @@ MTreeNode<DecisionKey>* EnemyAI::BuildMediumTree() {
     nodeCloseMix->append_child(leafRetreatClose);
     leafRetreatClose->add_right_sibling(nodeStarterAttack);
 
-    // A mayor distancia: prioriza APPROACH (75%) sobre DASH_FORWARD (25%)
+    // A mayor distancia: APPROACH (45%) - DASH_FORWARD (55%)
     auto* nodeFarMovement = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int, int) {
-            return (std::rand() % 100) < 40;
+            return (std::rand() % 100) < 55;
         }
     ));
     nodeFarMovement->append_child(leafDashForward);
@@ -314,10 +314,10 @@ MTreeNode<DecisionKey>* EnemyAI::BuildHardTree() {
     nodeTacticalMix->append_child(leafRetreat);
     leafRetreat->add_right_sibling(nodeStarterAttack);
 
-    // Persecución: 60% DASH_FORWARD, 40% APPROACH
+    // Persecución: 70% DASH_FORWARD, 30% APPROACH
     auto* nodeFarAggression = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int, int) {
-            return (std::rand() % 100) < 60;
+            return (std::rand() % 100) < 70;
         }
     ));
     nodeFarAggression->append_child(leafDashForward);
@@ -664,22 +664,27 @@ void EnemyAI::UpdateAttackHitbox(Vector2 targetCenter) {
     attackHitbox = Hitbox(hitX, hitY, w, h, true);
 }
 
-bool EnemyAI::TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDamage) {
+bool EnemyAI::TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDamage, float& outEnergyGain) {
     if (!attackHitbox.IsActive() || attackHitApplied) {
         return false;
     }
 
     if (attackHitbox.CheckCollision(playerHurtboxRect)) {
         if (currentAction == AIAction::SPECIAL_2) {
-            outDamage = 15;
-        } else if (currentAction == AIAction::SPECIAL_1) {
-            outDamage = 15;
-        } else if (currentAction == AIAction::ATTACK_HEAVY) {
-            outDamage = 10;
-        } else if (currentAction == AIAction::ATTACK_LIGHT) {
             outDamage = 7;
-        } else {
+            outEnergyGain = 3.0f;
+        } else if (currentAction == AIAction::SPECIAL_1) {
             outDamage = 5;
+            outEnergyGain = 3.0f;
+        } else if (currentAction == AIAction::ATTACK_HEAVY) {
+            outDamage = 5;
+            outEnergyGain = 2.0f;
+        } else if (currentAction == AIAction::ATTACK_LIGHT) {
+            outDamage = 3;
+            outEnergyGain = 2.0f;
+        } else {
+            outDamage = 1;
+            outEnergyGain = 1.0f;
         }
         attackHitApplied = true;
         return true;

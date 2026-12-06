@@ -86,7 +86,16 @@ int main()
     float playerEnergy = 0.0f;
     float enemyEnergy = 0.0f;
     const float maxEnergy = 100.0f;
-    const float energyPerHit = 20.0f;
+
+    // Hitstun corto (0.20s) + invulnerabilidad con titileo (1.0s)
+    float playerHitStunTimer = 0.0f;
+    const float playerHitStunDuration = 0.20f;
+    float playerInvulnTimer = 0.0f;
+    const float playerInvulnDuration = 1.00f;
+    float blinkAccum = 0.0f;
+    const float blinkInterval = 0.07f;
+    bool drawPlayerVisible = true;
+
     bool ultimateReady = false;
 
     Combat playerCombat(&player, 0, 0, false, 0.0f, false, 0);
@@ -106,6 +115,32 @@ int main()
     while (!WindowShouldClose())
     {
         float dt = GetFrameTime();
+
+        if (playerHitStunTimer > 0.0f)
+        {
+            playerHitStunTimer -= dt;
+            if (playerHitStunTimer < 0.0f)
+                playerHitStunTimer = 0.0f;
+        }
+
+        if (playerInvulnTimer > 0.0f)
+        {
+            playerInvulnTimer -= dt;
+            if (playerInvulnTimer < 0.0f)
+                playerInvulnTimer = 0.0f;
+
+            blinkAccum += dt;
+            if (blinkAccum >= blinkInterval)
+            {
+                blinkAccum = 0.0f;
+                drawPlayerVisible = !drawPlayerVisible;
+            }
+        }
+        else
+        {
+            blinkAccum = 0.0f;
+            drawPlayerVisible = true;
+        }
 
         // Actualizar temporizador del arma equipada del jugador
         if (playerWeaponTimer > 0.0f)
@@ -152,7 +187,7 @@ int main()
         if (PlayerPosition.y > (float)screenHeight - 200.0f)
             PlayerPosition.y = (float)screenHeight - 200.0f;
 
-        if (!player.GetIsAttack())
+        if (!player.GetIsAttack() && playerHitStunTimer <= 0.0f)
         {
             PlayerOffSet1 = PlayerPosition;
             PlayerOffSet2 = PlayerPosition;
@@ -177,7 +212,7 @@ int main()
         // Dibujar pickup y comprobar recogida (jugador o enemigo)
         weaponPickup.Draw();
 
-        if (weaponPickup.TryCollect(playerCombat.GetPlayerHurtbox().GetRect()))
+        if (playerHitStunTimer <= 0.0f && weaponPickup.TryCollect(playerCombat.GetPlayerHurtbox().GetRect()))
         {
             player.SetWeapon1(&neonSwordRed);
             player.SetActualWeapon(Weapon1);
@@ -188,8 +223,28 @@ int main()
             enemy->EquipWeapon(equipDuration);
         }
 
-        // Actualiza y dibuja jugador y enemigo
-        playerCombat.UpdateMoveNSRPlayer1();
+        // Actualiza jugador (respetando hitstun y titileo) y enemigo
+        if (playerHitStunTimer > 0.0f)
+        {
+            if (drawPlayerVisible)
+            {
+                playerCombat.RenderStunnedPose();
+            }
+        }
+        else
+        {
+            if (drawPlayerVisible)
+            {
+                playerCombat.UpdateMoveNSRPlayer1();
+            }
+            else
+            {
+                // Si está en el frame de titileo oculto, avanzamos lógica sin dibujar el sprite
+                // Manteniendo la posición y limpieza segura si se requiere
+                playerCombat.UpdateMoveNSRPlayer1();
+            }
+        }
+
         enemy->Update(playerCenter, player.GetIsAttack(), screenWidth, screenHeight,
                       weaponPickup.IsActive(), weaponPickup.GetPosition());
 
@@ -200,16 +255,21 @@ int main()
         enemyHurtboxOffsetY = isEnemyRetreating ? 100.0f : 0.0f;
         enemyHurtbox = Hitbox(enemy->GetPosition().x, enemy->GetPosition().y + enemyHurtboxOffsetY, 115.0f, enemyHurtboxHeight, true);
 
-        // Hitboxes y daño (la energía sube cada vez que conectas un golpe al oponente)
+        // Hitboxes y daño del jugador (solo si no está en hitstun)
         bool hitConnectedThisFrame = false;
-        playerCombat.UpdatePlayerHitboxes(dt, enemyHurtbox.GetRect(), [&](float dmg) {
-            enemy->TakeDamage(dmg);
-            hitConnectedThisFrame = true;
-        });
+        float gainedPlayerEnergy = 0.0f;
+        if (playerHitStunTimer <= 0.0f)
+        {
+            playerCombat.UpdatePlayerHitboxes(dt, enemyHurtbox.GetRect(), [&](float dmg, float energyGain) {
+                enemy->TakeDamage(dmg);
+                gainedPlayerEnergy += energyGain;
+                hitConnectedThisFrame = true;
+            });
+        }
 
         if (hitConnectedThisFrame && playerEnergy < maxEnergy)
         {
-            playerEnergy += energyPerHit;
+            playerEnergy += gainedPlayerEnergy;
             if (playerEnergy >= maxEnergy)
             {
                 playerEnergy = maxEnergy;
@@ -217,29 +277,37 @@ int main()
             }
         }
 
+        // Hitbox y daño del enemigo hacia el jugador (con hitstun + invulnerabilidad)
         enemy->UpdateAttackHitbox(playerCenter);
         int enemyDamage = 0;
-        if (enemy->TryApplyAttackHit(playerCombat.GetPlayerHurtbox().GetRect(), enemyDamage))
+        float enemyEnergyGain = 0.0f;
+        if (playerInvulnTimer <= 0.0f && enemy->TryApplyAttackHit(playerCombat.GetPlayerHurtbox().GetRect(), enemyDamage, enemyEnergyGain))
         {
             if (player.GetHealth() > enemyDamage)
                 player.SetHealth(player.GetHealth() - enemyDamage);
             else
                 player.SetHealth(0);
 
+            playerCombat.ForceNeutralOnHitStun();
+            playerHitStunTimer = playerHitStunDuration;
+            playerInvulnTimer = playerInvulnDuration;
+            blinkAccum = 0.0f;
+            drawPlayerVisible = false;
+
             if (enemyEnergy < maxEnergy)
             {
-                enemyEnergy += energyPerHit;
+                enemyEnergy += enemyEnergyGain;
                 if (enemyEnergy > maxEnergy)
                     enemyEnergy = maxEnergy;
             }
         }
 
         // Dibujar cajas de calibración
-        playerCombat.GetPlayerHurtbox().Draw(GREEN);
+        /*playerCombat.GetPlayerHurtbox().Draw(GREEN);
         enemyHurtbox.Draw(SKYBLUE);
         playerCombat.GetPunchHitbox().Draw(RED);
         playerCombat.GetSwordHitbox().Draw(MAGENTA);
-        enemy->DrawAttackHitbox(ORANGE);
+        enemy->DrawAttackHitbox(ORANGE);*/
 
         // Dibujar HUD principal
         bool playerHasWeapon = (player.GetWeapon1() != nullptr && playerWeaponTimer > 0.0f);

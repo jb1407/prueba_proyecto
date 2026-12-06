@@ -89,6 +89,48 @@ const Hitbox& Combat::GetPlayerHurtbox() const { return PlayerHurtbox; }
 const Hitbox& Combat::GetPunchHitbox() const { return PunchHitbox; }
 const Hitbox& Combat::GetSwordHitbox() const { return SwordHitbox; }
 
+void Combat::ForceNeutralOnHitStun()
+{
+    if (P == nullptr) return;
+
+    PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, true);
+    PlayerCombat.SetPrevMove(nullptr);
+    PlayerCombat.SetCurrentMove(nullptr);
+
+    DepthSwapStart = 0;
+    DepthSwapEnd = 0;
+    PlayerOffSet1 = PlayerPosition;
+    PlayerOffSet2 = PlayerPosition;
+
+    IsBackward = false;
+    PunchActiveTimer = 0.0f;
+    PunchHitApplied = false;
+    PunchHitbox.SetActive(false);
+
+    LastSwordMove = nullptr;
+    SwordHitApplied = false;
+    SwordHitbox.SetActive(false);
+
+    P->SetIsAttack(false);
+}
+
+void Combat::RenderStunnedPose()
+{
+    if (P == nullptr) return;
+
+    Move* standing = P->GetMoveBase().Standing;
+    if (standing == nullptr) return;
+
+    DepthSwapStart = 0;
+    DepthSwapEnd = 0;
+    PlayerOffSet1 = PlayerPosition;
+    PlayerOffSet2 = PlayerPosition;
+
+    PlayerCombat.SetCurrentMove(standing);
+    if (!PlayerCombat.ValidateMove()) return;
+    PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+}
+
 void Combat::UpdatePlayerHurtbox()
 {
     float hurtboxHeight = IsBackward ? 100.0f : 200.0f;
@@ -96,11 +138,11 @@ void Combat::UpdatePlayerHurtbox()
     PlayerHurtbox = Hitbox(PlayerPosition.x, PlayerPosition.y + hurtboxOffsetY, 115.0f, hurtboxHeight, true);
 }
 
-void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, const std::function<void(float)>& onDealDamage)
+void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, const std::function<void(float, float)>& onDealDamage)
 {
     if (P == nullptr) return;
 
-    // 1. Punch ligado al frame de animación (con respaldo corto si no hay animación activa)
+    // 1. Punch ligado al frame de animación (daño: 1, energía: +1)
     Move* currentMove = PlayerCombat.GetCurrentMove();
     Move* basePunch = P->GetMoveBase().Punch;
     int animFrame1 = PlayerCombat.GetAnimState().CurrentFrame1;
@@ -146,7 +188,7 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
 
         if (!PunchHitApplied && PunchHitbox.CheckCollision(targetHurtboxRect))
         {
-            if (onDealDamage) onDealDamage(5.0f);
+            if (onDealDamage) onDealDamage(1.0f, 1.0f);
             PunchHitApplied = true;
         }
     }
@@ -171,24 +213,27 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
     float swordH = 55.0f;
     float swordOffsetY = 55.0f;
     float swordGapX = 5.0f;
-    float swordDamage = 7.0f;
+    float swordDamage = 3.0f;
+    float swordEnergyGain = 2.0f;
 
     if (P->GetIsAttack() && activeWeapon != nullptr && activeMove != nullptr)
     {
         MoveSetWeapons nsrMoves = activeWeapon->GetMoveSet();
 
         if (activeMove == nsrMoves.Normal1)
-        { // Thrust
+        { // Thrust (daño: 3, energía: +2)
             swordW = 200.0f;
             swordH = 35.0f;
             swordOffsetY = 120.0f;
             swordGapX = 5.0f;
-            swordDamage = 7.0f;
+            swordDamage = 3.0f;
+            swordEnergyGain = 2.0f;
             swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 4);
         }
         else if (activeMove == nsrMoves.Normal2)
-        { // RotaryCut (trayectoria por frames)
-            swordDamage = 10.0f;
+        { // RotaryCut (daño: 5, energía: +2)
+            swordDamage = 5.0f;
+            swordEnergyGain = 2.0f;
 
             if (animFrame1 >= 1 && animFrame1 <= 2)
             {
@@ -216,28 +261,31 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
             }
         }
         else if (activeMove == nsrMoves.Special1)
-        { // CrimsonOrbit (efecto circular/envolvente)
+        { // CrimsonOrbit (daño: 7, energía: +3)
             centerOnPlayer = true;
             swordW = 240.0f;
             swordH = 220.0f;
-            swordDamage = 15.0f;
+            swordDamage = 7.0f;
+            swordEnergyGain = 3.0f;
             swordWindowActive = (animFrame1 >= 4 && animFrame1 <= 8);
         }
         else if (activeMove == nsrMoves.Special2)
-        { // NeonBurst (efecto circular/ráfaga)
+        { // NeonBurst (daño: 7, energía: +3)
             centerOnPlayer = true;
             swordW = 240.0f;
             swordH = 220.0f;
-            swordDamage = 15.0f;
+            swordDamage = 7.0f;
+            swordEnergyGain = 3.0f;
             swordWindowActive = (animFrame1 >= 4 && animFrame1 <= 8);
         }
         else if (activeMove == nsrMoves.Ultimate)
-        { // PiercedByLight
+        { // PiercedByLight (daño: 50, energía: +0)
             swordW = 240.0f;
             swordH = 90.0f;
             swordOffsetY = 55.0f;
             swordGapX = 0.0f;
             swordDamage = 50.0f;
+            swordEnergyGain = 0.0f;
             swordWindowActive = (animFrame1 >= 4 && animFrame1 <= 8);
         }
     }
@@ -269,7 +317,7 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
 
         if (!SwordHitApplied && SwordHitbox.CheckCollision(targetHurtboxRect))
         {
-            if (onDealDamage) onDealDamage(swordDamage);
+            if (onDealDamage) onDealDamage(swordDamage, swordEnergyGain);
             SwordHitApplied = true;
         }
     }
@@ -412,7 +460,6 @@ void Combat::UpdateMoveBasePlayer1()
     PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
 }
 
-// Neon Sword Red Moves
 // Neon Sword Red Moves
 void Combat::UpdateMoveNSRPlayer1()
 {

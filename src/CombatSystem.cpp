@@ -128,7 +128,7 @@ void Combat::RenderStunnedPose()
 
     PlayerCombat.SetCurrentMove(standing);
     if (!PlayerCombat.ValidateMove()) return;
-    PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+    PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
 }
 
 void Combat::UpdatePlayerHurtbox()
@@ -327,6 +327,26 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
     }
 }
 
+void Combat::DrawPlayer(bool drawStunned)
+{
+    if (P == nullptr) return;
+
+    if (drawStunned)
+    {
+        Move* standing = P->GetMoveBase().Standing;
+        if (standing == nullptr) return;
+        PlayerCombat.SetCurrentMove(standing);
+        if (!PlayerCombat.ValidateMove()) return;
+        PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, false, true);
+        return;
+    }
+
+    if (PlayerCombat.ValidateMove())
+    {
+        PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, false, true);
+    }
+}
+
 void Combat::UpdateMoveBasePlayer1()
 {
     MoveSetBase base = P->GetMoveBase();
@@ -349,19 +369,44 @@ void Combat::UpdateMoveBasePlayer1()
                 P->SetIsAttack(false);
             }
 
-            PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+            PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
             return;
         }
 
         if (current == base.BackWard)
         {
-            if (moveLeft)       FlipX = true;
-            else if (moveRight) FlipX = false;
+            const bool hasHorizontal = (moveLeft != moveRight);
+            const bool hasVertical   = (moveUp != moveDown);
 
-            if (moveLeft)  PlayerPosition.x -= DashVelocity.x;
-            if (moveRight) PlayerPosition.x += DashVelocity.x;
-            if (moveUp)    PlayerPosition.y -= DashVelocity.y;
-            if (moveDown)  PlayerPosition.y += DashVelocity.y;
+            float vx = 0.0f;
+            float vy = 0.0f;
+
+            if (hasHorizontal)
+            {
+                vx = moveLeft ? -DashVelocity.x : DashVelocity.x;
+            }
+            else if (!hasVertical)
+            {
+                // Retroceso por defecto cuando no hay teclas direccionales
+                vx = FlipX ? DashVelocity.x : -DashVelocity.x;
+            }
+
+            if (hasVertical)
+            {
+                vy = moveUp ? -DashVelocity.y : DashVelocity.y;
+            }
+
+            if (vx != 0.0f && vy != 0.0f)
+            {
+                const float invSqrt2 = 0.70710678f;
+                vx *= invSqrt2;
+                vy *= invSqrt2;
+            }
+
+            // Solo acelera y alarga este retroceso del jugador
+            const float backwardSpeedScale = 2.2f;
+            PlayerPosition.x += vx * backwardSpeedScale;
+            PlayerPosition.y += vy * backwardSpeedScale;
 
             if (PlayerCombat.GetAnimState().CurrentFrame1 == base.BackWard->GetAnimation1()->totalFrames - 1)
             {
@@ -370,7 +415,7 @@ void Combat::UpdateMoveBasePlayer1()
                 P->SetIsAttack(false);
             }
 
-            PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+            PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
             return;
         }
     }
@@ -390,7 +435,7 @@ void Combat::UpdateMoveBasePlayer1()
         else if (moveRight) FlipX = false;
 
         P->SetIsAttack(true);
-        PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+        PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
         return;
     }
 
@@ -404,11 +449,8 @@ void Combat::UpdateMoveBasePlayer1()
         PlayerCombat.SetCurrentMove(base.BackWard);
         if (!PlayerCombat.ValidateMove()) return;
 
-        if (moveLeft)       FlipX = true;
-        else if (moveRight) FlipX = false;
-
         IsBackward = true;
-        PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+        PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
         return;
     }
 
@@ -457,7 +499,7 @@ void Combat::UpdateMoveBasePlayer1()
 
     PlayerPosition.x += dx;
     PlayerPosition.y += dy;
-    PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+    PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
 }
 
 // Neon Sword Red Moves
@@ -641,7 +683,7 @@ void Combat::UpdateMoveNSRPlayer1()
         if (bufferedNext != nullptr && SwordHitApplied && state.CurrentFrame1 >= cancelFrame)
         {
             startMove(bufferedNext);
-            PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+            PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
             return;
         }
 
@@ -650,7 +692,7 @@ void Combat::UpdateMoveNSRPlayer1()
             if (bufferedNext != nullptr && SwordHitApplied)
             {
                 startMove(bufferedNext);
-                PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+                PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
                 return;
             }
 
@@ -668,7 +710,7 @@ void Combat::UpdateMoveNSRPlayer1()
             return;
         }
 
-        PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+        PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
         return;
     }
 
@@ -680,7 +722,7 @@ void Combat::UpdateMoveNSRPlayer1()
         if (initial == nsr.Normal1)
         {
             startMove(initial);
-            PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false);
+            PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
             return;
         }
     }

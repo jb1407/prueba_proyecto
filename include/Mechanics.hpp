@@ -75,7 +75,7 @@ class Move
     void AddAllowedFollowUp(const std::string& nextMoveName); 
     bool CanChainInto(const std::string& nextMoveName) const;
 
-    void AnimationLogicAndDraw(int, int, bool, float, AnimationState*, bool); //los tres ultimos booleanos son quienes dicen si una animacion debe quedarse estática
+    void AnimationLogicAndDraw(int, int, bool, float, AnimationState*, bool, bool advanceAnim = true, bool drawSprite = true); //los tres ultimos booleanos son quienes dicen si una animacion debe quedarse estática
 
     ~Move();
 };
@@ -105,7 +105,7 @@ class CombatManager
     bool ValidateMove();  //Valida que el movimiento actual no sea nullptr
     bool ValidatePrevMove(); //Valida si el movimiento actual es encadenable con el previo
     
-    void ExecuteMove(int, int, bool, float, bool);
+    void ExecuteMove(int, int, bool, float, bool, bool advanceAnim = true, bool drawSprite = true);
 };
 
 #endif

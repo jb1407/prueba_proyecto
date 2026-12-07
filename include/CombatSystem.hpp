@@ -87,6 +87,7 @@ public:
     void UpdatePlayerHurtbox();
     void UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, const std::function<void(float, float)>& onDealDamage);
 
+    void DrawPlayer(bool drawStunned);
     void UpdateMoveBasePlayer1();
     void UpdateMoveNSRPlayer1();
 };

@@ -135,6 +135,7 @@ public:
     bool GetFlipX() const { return flipX; }
     Move* GetCurrentMove() const { return cpuCombat.GetCurrentMove(); }
     int GetCurrentFrame1() const { return cpuCombat.GetAnimState().CurrentFrame1; }
+    void DrawEnemy() const;
 
     void EquipWeapon(float duration = 15.0f);
     void UnequipWeapon();

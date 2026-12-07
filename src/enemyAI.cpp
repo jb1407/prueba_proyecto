@@ -732,7 +732,7 @@ void EnemyAI::RunMove(Move* targetMove, float dx, float dy) {
         ResetVisualOffsets();
     }
 
-    cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, false);
+    cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, false, true, false);
 
     if (finishedAnim) {
         attackHitbox.SetActive(false);
@@ -912,6 +912,12 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
 void EnemyAI::EquipWeapon(float duration) {
     hasWeapon = true;
     weaponTimer = (duration > 0.0f) ? duration : 15.0f;
+}
+
+void EnemyAI::DrawEnemy() const {
+    if (cpuCombat.GetCurrentMove() != nullptr) {
+        const_cast<CombatManager&>(cpuCombat).ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, false, false, true);
+    }
 }
 
 void EnemyAI::UnequipWeapon() {

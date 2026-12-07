@@ -263,30 +263,45 @@ int main()
             enemy->EquipWeapon(equipDuration);
         }
 
-        // Actualiza jugador (respetando hitstun y titileo) y enemigo
-        if (playerHitStunTimer > 0.0f)
+        // 1. Actualizar lógica y animaciones de jugador y enemigo (sin dibujar aún)
+        bool isPlayerStunned = (playerHitStunTimer > 0.0f);
+        if (isPlayerStunned)
         {
-            if (drawPlayerVisible)
-            {
-                playerCombat.RenderStunnedPose();
-            }
+            playerCombat.RenderStunnedPose();
         }
         else
         {
-            if (drawPlayerVisible)
-            {
-                playerCombat.UpdateMoveNSRPlayer1();
-            }
-            else
-            {
-                // Si está en el frame de titileo oculto, avanzamos lógica sin dibujar el sprite
-                // Manteniendo la posición y limpieza segura si se requiere
-                playerCombat.UpdateMoveNSRPlayer1();
-            }
+            playerCombat.UpdateMoveNSRPlayer1();
         }
 
         enemy->Update(playerCenter, player.GetIsAttack(), screenWidth, screenHeight,
                       weaponPickup.IsActive(), weaponPickup.GetPosition());
+
+        // 2. Renderizado por profundidad en eje Y (Z-sorting: mayor Y queda por delante)
+        float playerDepthY = PlayerPosition.y + 200.0f;
+        float enemyDepthY = enemy->GetPosition().y + 200.0f;
+
+        auto drawPlayerSprite = [&]() {
+            if (drawPlayerVisible)
+            {
+                playerCombat.DrawPlayer(isPlayerStunned);
+            }
+        };
+
+        auto drawEnemySprite = [&]() {
+            enemy->DrawEnemy();
+        };
+
+        if (playerDepthY <= enemyDepthY)
+        {
+            drawPlayerSprite();
+            drawEnemySprite();
+        }
+        else
+        {
+            drawEnemySprite();
+            drawPlayerSprite();
+        }
 
         // Refrescar hurtbox del enemigo tras su movimiento del frame
         playerCombat.UpdatePlayerHurtbox();

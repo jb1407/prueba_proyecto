@@ -17,6 +17,7 @@ SRC = src/main.cpp \
 	  src/hitbox.cpp \
 	  src/WeaponPickup.cpp \
 	  src/hud.cpp \
+	  src/menu.cpp \
       $(shell find src/DESIGNAR -name "*.cpp" -not -path "*/samples/*" -not -path "*/tests/*")
 
 OBJ = $(SRC:.cpp=.o)

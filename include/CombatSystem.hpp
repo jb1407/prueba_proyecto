@@ -1,9 +1,22 @@
 #ifndef CombatSystem_HPP
 #define CombatSystem_HPP
 
+#include <deque>
 #include <functional>
 #include "PlayerAndWeapons.hpp"
 #include "hitbox.hpp"
+
+struct CombatControls
+{
+    KeyboardKey up = KEY_UP;
+    KeyboardKey down = KEY_DOWN;
+    KeyboardKey left = KEY_LEFT;
+    KeyboardKey right = KEY_RIGHT;
+
+    KeyboardKey weaponAttack = KEY_U;
+    KeyboardKey punch = KEY_I;
+    KeyboardKey backward = KEY_O;
+};
 
 class MoveSetData
 {
@@ -15,33 +28,43 @@ public:
     MoveSetData(const MoveSetData&) = delete;
     MoveSetData& operator=(const MoveSetData&) = delete;
 
-    MoveSetBase CharacterMoveSetDefault(AssetManager&, Vector2*); // Está preparado para recibir tanto el vector del jugador como el del Bot
+    MoveSetBase CharacterMoveSetDefault(AssetManager&, Vector2*);
     MoveSetWeapons NeonSwordRedMoves(AssetManager&, Vector2*, Vector2*, Vector2*);
 
     ~MoveSetData();
 };
 
-class Combat // Las animaciones tienen múltiples propiedades. Las mismas así como la información de los inputs se manejarán aquí (uno por jugador)
+class Combat
 {
 private:
-    Player* P; // Todos los datos del jugador
+    struct DirStep
+    {
+        int dir;        // 1 = Forward, 2 = Backward, 3 = Down, 4 = Up
+        float time;
+    };
 
-    int DepthSwapStart; // Propiedades clave de la animación al momento de ejecutarse
+    Player* P;
+
+    int DepthSwapStart;
     int DepthSwapEnd;
     bool FlipX;
     float Rotation;
 
-    int FrameCounterMove = 0; // Se maneja internamente
+    int FrameCounterMove = 0;
 
-    bool MoveEndOrReset; // Maneja el finished o reseteo de la animación
-    int FrameMoveEnd; // Indica en qué frame la animación debe terminar (en caso de ser cancelable)
+    bool MoveEndOrReset;
+    int FrameMoveEnd;
 
     CombatManager PlayerCombat{nullptr, nullptr, CombatMode::UnArmed};
+
+    Vector2* PosPtr = &PlayerPosition;
+    Vector2* OffSet1Ptr = &PlayerOffSet1;
+    Vector2* OffSet2Ptr = &PlayerOffSet2;
+    CombatControls Controls{};
 
     bool IsBackward = false;
     Vector2 DashVelocity = {8, 8};
 
-    // Hurtbox y hitboxes gestionadas por el sistema de combate del jugador
     Hitbox PlayerHurtbox{0.0f, 0.0f, 115.0f, 200.0f, true};
     Hitbox PunchHitbox{0.0f, 0.0f, 55.0f, 45.0f, false};
     Hitbox SwordHitbox{0.0f, 0.0f, 130.0f, 55.0f, false};
@@ -52,12 +75,19 @@ private:
     Move* LastSwordMove = nullptr;
     bool SwordHitApplied = false;
 
+    std::deque<DirStep> DirBuffer;
+    Move* BufferedNext = nullptr;
+    int SpecialCount = 0;
+
 public:
     Combat() = delete;
     Combat(const Combat&) = delete;
     Combat& operator=(const Combat&) = delete;
 
     Combat(Player*, int, int, bool, float, bool, int);
+
+    void SetPositionPointers(Vector2* pos, Vector2* off1, Vector2* off2);
+    void SetControls(const CombatControls& controls);
 
     void SetDepthSwapStart(int);
     void SetDepthSwapEnd(int);
@@ -72,6 +102,7 @@ public:
     int GetFrameMoveEnd() const;
     bool GetFlipX() const;
     float GetRotation() const;
+    bool GetSwordHitApplied() const;
 
     int GetFrameCounterMove() const;
     bool GetIsBackward() const;

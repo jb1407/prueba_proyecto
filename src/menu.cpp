@@ -2,6 +2,30 @@
 #include "raylib.h"
 #include "menu.hpp"
 
+namespace
+{
+    void DibujarBotonCentrado(Rectangle rect, const char* texto, int fontSize, Vector2 mousePos,
+                              Color grisOscuro, Color grisHover, Color grisMetal,
+                              Color colorBordeHover, Color colorTexto)
+    {
+        bool hover = CheckCollisionPointRec(mousePos, rect);
+        DrawRectangleRec(rect, hover ? grisHover : grisOscuro);
+        DrawRectangleLines(
+            static_cast<int>(rect.x),
+            static_cast<int>(rect.y),
+            static_cast<int>(rect.width),
+            static_cast<int>(rect.height),
+            hover ? colorBordeHover : grisMetal
+        );
+
+        int anchoTexto = MeasureText(texto, fontSize);
+        int posX = static_cast<int>(rect.x + (rect.width - anchoTexto) * 0.5f);
+        int posY = static_cast<int>(rect.y + (rect.height - fontSize) * 0.5f);
+
+        DrawText(texto, posX, posY, fontSize, colorTexto);
+    }
+} // namespace
+
 void ActualizarMenu(GameScreen *currentScreen, int *selectedDifficulty, bool *esDosJugadores) {
     Vector2 mousePos = GetMousePosition();
     static bool clickBloqueado = false;
@@ -149,11 +173,8 @@ void DibujarMenu(GameScreen currentScreen, int selectedDifficulty) {
             DrawRectangleLines((int)btnModo2.x, (int)btnModo2.y, (int)btnModo2.width, (int)btnModo2.height, hoverModo2 ? amarilloEspada : grisMetal);
             DrawText("2 Jugadores (Local)", screenWidth / 2 - MeasureText("2 Jugadores (Local)", 28) / 2, 506, 28, textoClaro);
 
-            Rectangle btnVolver = {100, 800, 160, 60};
-            bool hoverVolver = CheckCollisionPointRec(mousePos, btnVolver);
-            DrawRectangleRec(btnVolver, hoverVolver ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnVolver.x, (int)btnVolver.y, (int)btnVolver.width, (int)btnVolver.height, hoverVolver ? amarilloEspada : grisMetal);
-            DrawText("Volver", 136, 818, 22, textoClaro);
+            DibujarBotonCentrado({100, 800, 160, 60}, "Volver", 22, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro);
             break;
         }
 
@@ -178,11 +199,8 @@ void DibujarMenu(GameScreen currentScreen, int selectedDifficulty) {
             DrawRectangleLines((int)btnDificil.x, (int)btnDificil.y, (int)btnDificil.width, (int)btnDificil.height, hoverDificil ? amarilloEspada : grisMetal);
             DrawText("Dificil", screenWidth / 2 - MeasureText("Dificil", 28) / 2, 586, 28, textoClaro);
 
-            Rectangle btnVolver = {100, 800, 160, 60};
-            bool hoverVolver = CheckCollisionPointRec(mousePos, btnVolver);
-            DrawRectangleRec(btnVolver, hoverVolver ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnVolver.x, (int)btnVolver.y, (int)btnVolver.width, (int)btnVolver.height, hoverVolver ? amarilloEspada : grisMetal);
-            DrawText("Volver", 136, 818, 22, textoClaro);
+            DibujarBotonCentrado({100, 800, 160, 60}, "Volver", 22, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro);
             break;
         }
 
@@ -201,17 +219,11 @@ void DibujarMenu(GameScreen currentScreen, int selectedDifficulty) {
             DrawText("<", 860, 340, 48, amarilloEspada); 
             DrawText(">", 1260, 340, 48, amarilloEspada); 
 
-            Rectangle btnVolver = {100, 800, 160, 60};
-            bool hoverVolver = CheckCollisionPointRec(mousePos, btnVolver);
-            DrawRectangleRec(btnVolver, hoverVolver ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnVolver.x, (int)btnVolver.y, (int)btnVolver.width, (int)btnVolver.height, hoverVolver ? amarilloEspada : grisMetal);
-            DrawText("Volver", 136, 818, 22, textoClaro);
+            DibujarBotonCentrado({100, 800, 160, 60}, "Volver", 22, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro);
 
-            Rectangle btnComenzar = {1340, 800, 160, 60};
-            bool hoverComenzar = CheckCollisionPointRec(mousePos, btnComenzar);
-            DrawRectangleRec(btnComenzar, hoverComenzar ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnComenzar.x, (int)btnComenzar.y, (int)btnComenzar.width, (int)btnComenzar.height, hoverComenzar ? amarilloEspada : grisMetal);
-            DrawText("Jugar", 1388, 818, 22, amarilloEspada);
+            DibujarBotonCentrado({1340, 800, 160, 60}, "Jugar", 22, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, amarilloEspada);
             break;
         }
 
@@ -230,11 +242,8 @@ void DibujarMenu(GameScreen currentScreen, int selectedDifficulty) {
             DrawText("- Duración: Las armas recolectadas tienen un tiempo de vida limitado.", startX, startY + spacing * 4, fontSizeText, textoClaro);
             DrawText("- Objetivo: Reduce la barra de vida de tu oponente a cero para ganar.", startX, startY + spacing * 5, fontSizeText, textoClaro);
 
-            Rectangle btnVolver = {100, 800, 160, 60};
-            bool hoverVolver = CheckCollisionPointRec(mousePos, btnVolver);
-            DrawRectangleRec(btnVolver, hoverVolver ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnVolver.x, (int)btnVolver.y, (int)btnVolver.width, (int)btnVolver.height, hoverVolver ? amarilloEspada : grisMetal);
-            DrawText("Volver", 136, 818, 22, textoClaro);
+            DibujarBotonCentrado({100, 800, 160, 60}, "Volver", 22, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro);
             break;
         }
 

@@ -112,12 +112,17 @@ int main()
     int p1BotHitCount = 0;
     float p1BotHitFlashTimer = 0.0f;
 
-    // Estado del menú, modo de juego y pausa
+    // Estado del menú, modo de juego, cuenta regresiva previa, pausa y fin de partida
     GameScreen currentScreen = SCREEN_MAIN_MENU;
     int selectedDifficulty = 1; // 0: Facil, 1: Medio, 2: Dificil
     bool esDosJugadores = false;
     float loadingTimer = 0.0f;
     bool isPaused = false;
+    bool isPreFightCountdown = false;
+    float preFightTimer = 0.0f;
+    float fightBannerTimer = 0.0f;
+    bool matchEnded = false;
+    int matchOutcome = 0; // 0: en curso, 1: gana P1, 2: gana P2 / Bot
 
     int currentRound = 1;
     float roundTimer = roundDuration;
@@ -142,6 +147,11 @@ int main()
         currentRound = 1;
         roundTimer = roundDuration;
         isPaused = false;
+        isPreFightCountdown = true;
+        preFightTimer = 3.0f;      // 3 (1s) -> 2 (1s) -> 1 (1s) bloqueado
+        fightBannerTimer = 0.0f;   // 0.6s mostrando FIGHT! ya con la pelea activa
+        matchEnded = false;
+        matchOutcome = 0;
 
         PlayerPosition = {p1StartX, p1StartY};
         PlayerOffSet1 = PlayerPosition;
@@ -179,6 +189,8 @@ int main()
         }
 
         weaponPickup.Spawn(screenWidth, screenHeight, {PlayerPosition.x + 57.5f, PlayerPosition.y + 100.0f});
+        p1Combat.UpdateMoveNSRPlayer1();
+        p2Combat.UpdateMoveNSRPlayer1();
     };
 
     while (!WindowShouldClose())
@@ -220,12 +232,49 @@ int main()
         }
 
         // --- SCREEN_GAME_PLAYING ---
-        if (IsKeyPressed(KEY_SPACE))
+        if (!isPreFightCountdown && !matchEnded && IsKeyPressed(KEY_SPACE))
         {
             isPaused = !isPaused;
         }
 
-        if (!isPaused)
+        if (matchEnded)
+        {
+            if (IsKeyPressed(KEY_R))
+            {
+                resetMatchState();
+            }
+            else if (IsKeyPressed(KEY_B))
+            {
+                isPaused = false;
+                matchEnded = false;
+                matchOutcome = 0;
+                currentScreen = SCREEN_MAIN_MENU;
+                continue;
+            }
+        }
+
+        if (!isPaused && !matchEnded)
+        {
+            if (isPreFightCountdown)
+            {
+                preFightTimer -= dt;
+                if (preFightTimer <= 0.0f)
+                {
+                    preFightTimer = 0.0f;
+                    isPreFightCountdown = false;
+                    fightBannerTimer = 0.6f; // Al salir FIGHT!, ya comienza la pelea
+                }
+            }
+            else if (fightBannerTimer > 0.0f)
+            {
+                fightBannerTimer -= dt;
+                if (fightBannerTimer < 0.0f) fightBannerTimer = 0.0f;
+            }
+        }
+
+        bool canSimulateCombat = (!isPaused && !isPreFightCountdown && !matchEnded);
+
+        if (canSimulateCombat)
         {
             float rivalCurrentHealth = esDosJugadores ? static_cast<float>(player2.GetHealth()) : enemyAI.GetHealth();
             if (player1.GetHealth() > 0 && rivalCurrentHealth > 0.0f)
@@ -312,7 +361,7 @@ int main()
 
         weaponPickup.Draw();
 
-        if (!isPaused)
+        if (canSimulateCombat)
         {
             if (p1HitStunTimer <= 0.0f && weaponPickup.TryCollect(p1Combat.GetPlayerHurtbox().GetRect()))
             {
@@ -404,7 +453,7 @@ int main()
             else
             {
                 Vector2 rivalCenter = {enemyAI.GetPosition().x + 57.5f, enemyAI.GetPosition().y + 100.0f};
-                enemyAI.Update(p1Center, player1.GetIsAttack(), screenWidth, screenHeight, false, {0.0f, 0.0f});
+                enemyAI.Update(p1Center, player1.GetIsAttack(), screenWidth, screenHeight, weaponPickup.IsActive(), weaponPickup.GetPosition());
                 enemyAI.UpdateAttackHitbox(p1Center);
 
                 float p1DepthY = PlayerPosition.y + 200.0f;
@@ -462,10 +511,33 @@ int main()
                 }
                 (void)rivalCenter;
             }
+
+            // Comprobar si algún combatiente quedó sin vida para cerrar la partida
+            float rivalHealthAfterStep = esDosJugadores ? static_cast<float>(player2.GetHealth()) : enemyAI.GetHealth();
+            if (player1.GetHealth() <= 0 || rivalHealthAfterStep <= 0.0f)
+            {
+                matchEnded = true;
+                fightBannerTimer = 0.0f;
+                drawP1Visible = true;
+                drawP2Visible = true;
+
+                if (player1.GetHealth() <= 0 && rivalHealthAfterStep <= 0.0f)
+                {
+                    matchOutcome = 1;
+                }
+                else if (rivalHealthAfterStep <= 0.0f)
+                {
+                    matchOutcome = 1; // Gana Player 1
+                }
+                else
+                {
+                    matchOutcome = 2; // Gana Player 2 (en 2P) o Bot (en 1P)
+                }
+            }
         }
         else
         {
-            // En pausa: dibujar personajes en su pose actual sin avanzar simulación
+            // En pausa, cuenta regresiva o partida finalizada: dibujar personajes sin avanzar simulación
             bool isP1Stunned = (p1HitStunTimer > 0.0f);
             if (esDosJugadores)
             {
@@ -496,6 +568,45 @@ int main()
                 }
             }
         }
+
+        /*{
+            const Hitbox& p1Hurt = p1Combat.GetPlayerHurtbox();
+            if (p1Hurt.IsActive())
+            {
+                DrawRectangleLinesEx(p1Hurt.GetRect(), 2.0f, BLUE);
+            }
+
+            if (esDosJugadores)
+            {
+                const Hitbox& p2Hurt = p2Combat.GetPlayerHurtbox();
+                if (p2Hurt.IsActive())
+                {
+                    DrawRectangleLinesEx(p2Hurt.GetRect(), 2.0f, GREEN);
+                }
+            }
+            else
+            {
+                Rectangle botHurtDebug = {enemyAI.GetPosition().x, enemyAI.GetPosition().y, 115.0f, 200.0f};
+                DrawRectangleLinesEx(botHurtDebug, 2.0f, GREEN);
+            }
+
+            const Hitbox& p1Punch = p1Combat.GetPunchHitbox();
+            if (p1Punch.IsActive())
+            {
+                DrawRectangleRec(p1Punch.GetRect(), Fade(RED, 0.35f));
+                DrawRectangleLinesEx(p1Punch.GetRect(), 2.0f, RED);
+            }
+
+            if (esDosJugadores)
+            {
+                const Hitbox& p2Punch = p2Combat.GetPunchHitbox();
+                if (p2Punch.IsActive())
+                {
+                    DrawRectangleRec(p2Punch.GetRect(), Fade(ORANGE, 0.35f));
+                    DrawRectangleLinesEx(p2Punch.GetRect(), 2.0f, ORANGE);
+                }
+            }
+        }*/
 
         bool p1HasWeapon = (player1.GetWeapon1() != nullptr && p1WeaponTimer > 0.0f);
         int p1ActiveSlot = (player1.GetActualWeapon() == Weapon2) ? 2 : 1;
@@ -536,7 +647,7 @@ int main()
 
         if (!esDosJugadores)
         {
-            if (!isPaused && p1BotHitFlashTimer > 0.0f) p1BotHitFlashTimer -= dt;
+            if (canSimulateCombat && p1BotHitFlashTimer > 0.0f) p1BotHitFlashTimer -= dt;
 
             Move* currP1Move = p1Combat.GetCombatManager().GetCurrentMove();
             const char* moveName = (currP1Move != nullptr) ? currP1Move->GetAtName().c_str() : "NONE";
@@ -560,7 +671,33 @@ int main()
             );
         }
 
-        if (isPaused)
+        if (!isPaused && !matchEnded && (isPreFightCountdown || fightBannerTimer > 0.0f))
+        {
+            const char* callout = "FIGHT!";
+            Color calloutColor = (Color){245, 220, 40, 255};
+            int fontSize = 130;
+
+            if (isPreFightCountdown)
+            {
+                calloutColor = RAYWHITE;
+                fontSize = 150;
+
+                if (preFightTimer > 2.0f)      callout = "3";
+                else if (preFightTimer > 1.0f) callout = "2";
+                else                           callout = "1";
+
+                DrawRectangle(0, 0, screenWidth, screenHeight, (Color){0, 0, 0, 70});
+            }
+
+            int textWidth = MeasureText(callout, fontSize);
+            int posX = screenWidth / 2 - textWidth / 2;
+            int posY = screenHeight / 2 - fontSize / 2;
+
+            DrawText(callout, posX + 4, posY + 4, fontSize, (Color){0, 0, 0, 180});
+            DrawText(callout, posX, posY, fontSize, calloutColor);
+        }
+
+        if (isPaused && !matchEnded)
         {
             // Fondo negro semitransparente para ver parte de la escena detrás
             DrawRectangle(0, 0, screenWidth, screenHeight, (Color){0, 0, 0, 125});
@@ -611,6 +748,74 @@ int main()
                 20,
                 (Color){235, 235, 240, 225}
             );
+        }
+
+        if (matchEnded)
+        {
+            DrawRectangle(0, 0, screenWidth, screenHeight, (Color){0, 0, 0, 150});
+
+            Rectangle endPanel = {
+                screenWidth * 0.5f - 340.0f,
+                screenHeight * 0.5f - 165.0f,
+                680.0f,
+                330.0f
+            };
+
+            const char* titleText = "FIN DE PARTIDA";
+            const char* subtitleText = "";
+            Color accentColor = (Color){245, 220, 40, 255};
+
+            if (esDosJugadores)
+            {
+                if (matchOutcome == 1)
+                {
+                    titleText = "PLAYER 1 WINS";
+                    subtitleText = "¡Player 1 se lleva la victoria!";
+                    accentColor = (Color){80, 190, 255, 255};
+                }
+                else
+                {
+                    titleText = "PLAYER 2 WINS";
+                    subtitleText = "¡Player 2 se lleva la victoria!";
+                    accentColor = (Color){110, 225, 135, 255};
+                }
+            }
+            else
+            {
+                if (matchOutcome == 1)
+                {
+                titleText = "VICTORIA";
+                subtitleText = "¡Has ganado la partida! ¡Felicidades!";
+                accentColor = (Color){80, 220, 110, 255};
+                }
+                else
+                {
+                    titleText = "GAME OVER";
+                    subtitleText = "Has perdido. Vuelve a intentarlo.";
+                    accentColor = (Color){230, 65, 65, 255};
+                }
+            }
+
+            DrawRectangleRec(endPanel, (Color){14, 16, 24, 225});
+            DrawRectangleLinesEx(endPanel, 3.0f, accentColor);
+
+            int titleFontSize = 48;
+            int subtitleFontSize = 24;
+            int hintFontSize = 20;
+
+            int titleX = static_cast<int>(endPanel.x + endPanel.width * 0.5f) - MeasureText(titleText, titleFontSize) / 2;
+            int titleY = static_cast<int>(endPanel.y + 45.0f);
+
+            int subX = static_cast<int>(endPanel.x + endPanel.width * 0.5f) - MeasureText(subtitleText, subtitleFontSize) / 2;
+            int subY = static_cast<int>(endPanel.y + 125.0f);
+
+            const char* hintText = "[R] JUGAR DE NUEVO      [B] VOLVER AL MENÚ";
+            int hintX = static_cast<int>(endPanel.x + endPanel.width * 0.5f) - MeasureText(hintText, hintFontSize) / 2;
+            int hintY = static_cast<int>(endPanel.y + endPanel.height - 62.0f);
+
+            DrawText(titleText, titleX, titleY, titleFontSize, accentColor);
+            DrawText(subtitleText, subX, subY, subtitleFontSize, (Color){235, 238, 245, 255});
+            DrawText(hintText, hintX, hintY, hintFontSize, (Color){185, 192, 205, 235});
         }
 
         EndDrawing();

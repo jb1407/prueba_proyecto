@@ -197,11 +197,20 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
     PunchHitbox.SetActive(punchWindowActive);
     if (punchWindowActive)
     {
+        float punchW = 55.0f;
+        float punchH = 45.0f;
+
+        // Ambos valores positivos mueven la cajita hacia la derecha (+X)
+        float rightPunchShiftX = 20.0f; // Ajuste extra a la derecha cuando mira a la derecha (FlipX == false)
+        float leftPunchShiftX  = 20.0f; // Ajuste extra a la derecha cuando mira a la izquierda (FlipX == true)
+        float punchOffsetY     = 100.0f;
+
         float hitX = FlipX
-                         ? (PosPtr->x - PunchHitbox.GetRect().width - 5.0f)
-                         : (PosPtr->x + 115.0f + 5.0f);
-        float hitY = PosPtr->y + 100.0f;
-        PunchHitbox.UpdatePosition(hitX, hitY, 0.0f, 0.0f);
+                         ? (PosPtr->x - punchW - 5.0f + leftPunchShiftX)
+                         : (PosPtr->x + 115.0f + 5.0f + rightPunchShiftX);
+        float hitY = PosPtr->y + punchOffsetY;
+
+        PunchHitbox = Hitbox(hitX, hitY, punchW, punchH, true);
 
         if (!PunchHitApplied && PunchHitbox.CheckCollision(targetHurtboxRect))
         {

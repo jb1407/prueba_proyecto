@@ -85,8 +85,10 @@ int main()
     const float maxEnergy = 100.0f;
     const int maxRounds = 3;
     const float roundDuration = 60.0f;
-    const float playerHitStunDuration = 0.20f;
-    const float playerInvulnDuration = 1.00f;
+    const float playerHitStunDuration = 0.50f;
+    const float postStunInvulnDuration = 2.50f;
+    const float knockbackDuration = 0.16f;
+    const float knockbackSpeed = 1450.0f;
     const float blinkInterval = 0.07f;
     const float equipDuration = 15.0f;
 
@@ -129,6 +131,8 @@ int main()
 
     float p1Energy = 0.0f;
     float p1HitStunTimer = 0.0f;
+    float p1KnockbackTimer = 0.0f;
+    float p1KnockbackDirX = 0.0f;
     float p1InvulnTimer = 0.0f;
     float p1BlinkAccum = 0.0f;
     bool drawP1Visible = true;
@@ -137,6 +141,8 @@ int main()
 
     float p2Energy = 0.0f;
     float p2HitStunTimer = 0.0f;
+    float p2KnockbackTimer = 0.0f;
+    float p2KnockbackDirX = 0.0f;
     float p2InvulnTimer = 0.0f;
     float p2BlinkAccum = 0.0f;
     bool drawP2Visible = true;
@@ -163,6 +169,8 @@ int main()
 
         p1Energy = 0.0f;
         p1HitStunTimer = 0.0f;
+        p1KnockbackTimer = 0.0f;
+        p1KnockbackDirX = 0.0f;
         p1InvulnTimer = 0.0f;
         p1BlinkAccum = 0.0f;
         drawP1Visible = true;
@@ -174,6 +182,8 @@ int main()
 
         p2Energy = 0.0f;
         p2HitStunTimer = 0.0f;
+        p2KnockbackTimer = 0.0f;
+        p2KnockbackDirX = 0.0f;
         p2InvulnTimer = 0.0f;
         p2BlinkAccum = 0.0f;
         drawP2Visible = true;
@@ -294,7 +304,30 @@ int main()
                 }
             }
 
-            if (p1HitStunTimer > 0.0f) { p1HitStunTimer -= dt; if (p1HitStunTimer < 0.0f) p1HitStunTimer = 0.0f; }
+            // P1: stun (1.0s) -> expulsión al terminar stun -> invulnerabilidad (2.5s)
+            if (p1HitStunTimer > 0.0f)
+            {
+                p1HitStunTimer -= dt;
+                drawP1Visible = true;
+                if (p1HitStunTimer <= 0.0f)
+                {
+                    p1HitStunTimer = 0.0f;
+                    p1KnockbackTimer = knockbackDuration;
+                    p1InvulnTimer = postStunInvulnDuration;
+                    p1BlinkAccum = 0.0f;
+                    drawP1Visible = false;
+                }
+            }
+            else if (p1KnockbackTimer > 0.0f)
+            {
+                p1KnockbackTimer -= dt;
+                if (p1KnockbackTimer < 0.0f) p1KnockbackTimer = 0.0f;
+                PlayerPosition.x += p1KnockbackDirX * knockbackSpeed * dt;
+                ClampPositionToScreen(PlayerPosition, screenWidth, screenHeight);
+                PlayerOffSet1 = PlayerPosition;
+                PlayerOffSet2 = PlayerPosition;
+            }
+
             if (p1InvulnTimer > 0.0f)
             {
                 p1InvulnTimer -= dt;
@@ -302,7 +335,11 @@ int main()
                 p1BlinkAccum += dt;
                 if (p1BlinkAccum >= blinkInterval) { p1BlinkAccum = 0.0f; drawP1Visible = !drawP1Visible; }
             }
-            else { p1BlinkAccum = 0.0f; drawP1Visible = true; }
+            else if (p1HitStunTimer <= 0.0f)
+            {
+                p1BlinkAccum = 0.0f;
+                drawP1Visible = true;
+            }
 
             if (p1WeaponTimer > 0.0f)
             {
@@ -312,7 +349,30 @@ int main()
 
             if (esDosJugadores)
             {
-                if (p2HitStunTimer > 0.0f) { p2HitStunTimer -= dt; if (p2HitStunTimer < 0.0f) p2HitStunTimer = 0.0f; }
+                // P2: stun (1.0s) -> expulsión al terminar stun -> invulnerabilidad (2.5s)
+                if (p2HitStunTimer > 0.0f)
+                {
+                    p2HitStunTimer -= dt;
+                    drawP2Visible = true;
+                    if (p2HitStunTimer <= 0.0f)
+                    {
+                        p2HitStunTimer = 0.0f;
+                        p2KnockbackTimer = knockbackDuration;
+                        p2InvulnTimer = postStunInvulnDuration;
+                        p2BlinkAccum = 0.0f;
+                        drawP2Visible = false;
+                    }
+                }
+                else if (p2KnockbackTimer > 0.0f)
+                {
+                    p2KnockbackTimer -= dt;
+                    if (p2KnockbackTimer < 0.0f) p2KnockbackTimer = 0.0f;
+                    Player2Position.x += p2KnockbackDirX * knockbackSpeed * dt;
+                    ClampPositionToScreen(Player2Position, screenWidth, screenHeight);
+                    Player2OffSet1 = Player2Position;
+                    Player2OffSet2 = Player2Position;
+                }
+
                 if (p2InvulnTimer > 0.0f)
                 {
                     p2InvulnTimer -= dt;
@@ -320,7 +380,11 @@ int main()
                     p2BlinkAccum += dt;
                     if (p2BlinkAccum >= blinkInterval) { p2BlinkAccum = 0.0f; drawP2Visible = !drawP2Visible; }
                 }
-                else { p2BlinkAccum = 0.0f; drawP2Visible = true; }
+                else if (p2HitStunTimer <= 0.0f)
+                {
+                    p2BlinkAccum = 0.0f;
+                    drawP2Visible = true;
+                }
 
                 if (p2WeaponTimer > 0.0f)
                 {
@@ -333,7 +397,7 @@ int main()
             weaponPickup.Update(dt, screenWidth, screenHeight, p1Center);
             ClampPositionToScreen(PlayerPosition, screenWidth, screenHeight);
 
-            if (!player1.GetIsAttack() && p1HitStunTimer <= 0.0f)
+            if (!player1.GetIsAttack() && p1HitStunTimer <= 0.0f && p1KnockbackTimer <= 0.0f)
             {
                 PlayerOffSet1 = PlayerPosition;
                 PlayerOffSet2 = PlayerPosition;
@@ -344,7 +408,7 @@ int main()
             if (esDosJugadores)
             {
                 ClampPositionToScreen(Player2Position, screenWidth, screenHeight);
-                if (!player2.GetIsAttack() && p2HitStunTimer <= 0.0f)
+                if (!player2.GetIsAttack() && p2HitStunTimer <= 0.0f && p2KnockbackTimer <= 0.0f)
                 {
                     Player2OffSet1 = Player2Position;
                     Player2OffSet2 = Player2Position;
@@ -380,7 +444,7 @@ int main()
                 enemyAI.EquipWeapon(equipDuration);
             }
 
-            bool isP1Stunned = (p1HitStunTimer > 0.0f);
+            bool isP1Stunned = (p1HitStunTimer > 0.0f || p1KnockbackTimer > 0.0f);
             if (isP1Stunned) p1Combat.RenderStunnedPose();
             else p1Combat.UpdateMoveNSRPlayer1();
 
@@ -388,7 +452,7 @@ int main()
 
             if (esDosJugadores)
             {
-                bool isP2Stunned = (p2HitStunTimer > 0.0f);
+                bool isP2Stunned = (p2HitStunTimer > 0.0f || p2KnockbackTimer > 0.0f);
                 if (isP2Stunned) p2Combat.RenderStunnedPose();
                 else p2Combat.UpdateMoveNSRPlayer1();
 
@@ -404,10 +468,8 @@ int main()
                 p1Combat.UpdatePlayerHurtbox();
                 p2Combat.UpdatePlayerHurtbox();
 
-                // P1 -> P2
-                Move* p1CurrMv = p1Combat.GetCombatManager().GetCurrentMove();
-                bool p1ChainingCombo = (player1.GetIsAttack() && p1CurrMv != nullptr && p1CurrMv != p1NsrMoves.Normal1);
-                if (p1HitStunTimer <= 0.0f && (p2InvulnTimer <= 0.0f || p1ChainingCombo))
+                // P1 -> P2 (recibe daño durante stun; expulsión e invulnerabilidad al terminar el 1.0s)
+                if (p1HitStunTimer <= 0.0f && p2InvulnTimer <= 0.0f)
                 {
                     bool p1HitConnected = false;
                     float p1GainedEnergy = 0.0f;
@@ -420,17 +482,16 @@ int main()
                     {
                         if (p1Energy < maxEnergy) { p1Energy += p1GainedEnergy; if (p1Energy >= maxEnergy) { p1Energy = maxEnergy; p1UltimateReady = true; } }
                         p2Combat.ForceNeutralOnHitStun();
+                        p2KnockbackDirX = (PlayerPosition.x <= Player2Position.x) ? 1.0f : -1.0f;
                         p2HitStunTimer = playerHitStunDuration;
-                        p2InvulnTimer = playerInvulnDuration;
-                        p2BlinkAccum = 0.0f;
-                        drawP2Visible = false;
+                        p2InvulnTimer = 0.0f;
+                        p2KnockbackTimer = 0.0f;
+                        drawP2Visible = true;
                     }
                 }
 
-                // P2 -> P1
-                Move* p2CurrMv = p2Combat.GetCombatManager().GetCurrentMove();
-                bool p2ChainingCombo = (player2.GetIsAttack() && p2CurrMv != nullptr && p2CurrMv != p2NsrMoves.Normal1);
-                if (p2HitStunTimer <= 0.0f && (p1InvulnTimer <= 0.0f || p2ChainingCombo))
+                // P2 -> P1 (recibe daño durante stun; expulsión e invulnerabilidad al terminar el 1.0s)
+                if (p2HitStunTimer <= 0.0f && p1InvulnTimer <= 0.0f)
                 {
                     bool p2HitConnected = false;
                     float p2GainedEnergy = 0.0f;
@@ -443,10 +504,11 @@ int main()
                     {
                         if (p2Energy < maxEnergy) { p2Energy += p2GainedEnergy; if (p2Energy >= maxEnergy) { p2Energy = maxEnergy; p2UltimateReady = true; } }
                         p1Combat.ForceNeutralOnHitStun();
+                        p1KnockbackDirX = (Player2Position.x <= PlayerPosition.x) ? 1.0f : -1.0f;
                         p1HitStunTimer = playerHitStunDuration;
-                        p1InvulnTimer = playerInvulnDuration;
-                        p1BlinkAccum = 0.0f;
-                        drawP1Visible = false;
+                        p1InvulnTimer = 0.0f;
+                        p1KnockbackTimer = 0.0f;
+                        drawP1Visible = true;
                     }
                 }
             }
@@ -474,12 +536,12 @@ int main()
                 Rectangle botHurtbox = {enemyAI.GetPosition().x, enemyAI.GetPosition().y, 115.0f, 200.0f};
 
                 // P1 -> Bot
-                if (p1HitStunTimer <= 0.0f)
+                if (p1HitStunTimer <= 0.0f && !enemyAI.IsInvulnerable())
                 {
                     bool p1HitConnected = false;
                     float p1GainedEnergy = 0.0f;
                     p1Combat.UpdatePlayerHitboxes(dt, botHurtbox, [&](float dmg, float energyGain) {
-                        enemyAI.TakeDamage(dmg);
+                        enemyAI.ApplyHitFrom(p1Center.x, dmg, playerHitStunDuration);
                         p1GainedEnergy += energyGain;
                         p1HitConnected = true;
                     });
@@ -489,7 +551,6 @@ int main()
                         p1BotHitFlashTimer = 0.35f;
 
                         if (p1Energy < maxEnergy) { p1Energy += p1GainedEnergy; if (p1Energy >= maxEnergy) { p1Energy = maxEnergy; p1UltimateReady = true; } }
-                        p2InvulnTimer = playerInvulnDuration;
                     }
                 }
 
@@ -503,10 +564,11 @@ int main()
                         player1.DamageReceived(botDmg);
                         if (p2Energy < maxEnergy) { p2Energy += botEnergyGain; if (p2Energy >= maxEnergy) { p2Energy = maxEnergy; p2UltimateReady = true; } }
                         p1Combat.ForceNeutralOnHitStun();
+                        p1KnockbackDirX = (rivalCenter.x <= p1Center.x) ? 1.0f : -1.0f;
                         p1HitStunTimer = playerHitStunDuration;
-                        p1InvulnTimer = playerInvulnDuration;
-                        p1BlinkAccum = 0.0f;
-                        drawP1Visible = false;
+                        p1InvulnTimer = 0.0f;
+                        p1KnockbackTimer = 0.0f;
+                        drawP1Visible = true;
                     }
                 }
                 (void)rivalCenter;
@@ -538,10 +600,10 @@ int main()
         else
         {
             // En pausa, cuenta regresiva o partida finalizada: dibujar personajes sin avanzar simulación
-            bool isP1Stunned = (p1HitStunTimer > 0.0f);
+            bool isP1Stunned = (p1HitStunTimer > 0.0f || p1KnockbackTimer > 0.0f);
             if (esDosJugadores)
             {
-                bool isP2Stunned = (p2HitStunTimer > 0.0f);
+                bool isP2Stunned = (p2HitStunTimer > 0.0f || p2KnockbackTimer > 0.0f);
                 float p1DepthY = PlayerPosition.y + 200.0f;
                 float p2DepthY = Player2Position.y + 200.0f;
 
@@ -568,45 +630,6 @@ int main()
                 }
             }
         }
-
-        /*{
-            const Hitbox& p1Hurt = p1Combat.GetPlayerHurtbox();
-            if (p1Hurt.IsActive())
-            {
-                DrawRectangleLinesEx(p1Hurt.GetRect(), 2.0f, BLUE);
-            }
-
-            if (esDosJugadores)
-            {
-                const Hitbox& p2Hurt = p2Combat.GetPlayerHurtbox();
-                if (p2Hurt.IsActive())
-                {
-                    DrawRectangleLinesEx(p2Hurt.GetRect(), 2.0f, GREEN);
-                }
-            }
-            else
-            {
-                Rectangle botHurtDebug = {enemyAI.GetPosition().x, enemyAI.GetPosition().y, 115.0f, 200.0f};
-                DrawRectangleLinesEx(botHurtDebug, 2.0f, GREEN);
-            }
-
-            const Hitbox& p1Punch = p1Combat.GetPunchHitbox();
-            if (p1Punch.IsActive())
-            {
-                DrawRectangleRec(p1Punch.GetRect(), Fade(RED, 0.35f));
-                DrawRectangleLinesEx(p1Punch.GetRect(), 2.0f, RED);
-            }
-
-            if (esDosJugadores)
-            {
-                const Hitbox& p2Punch = p2Combat.GetPunchHitbox();
-                if (p2Punch.IsActive())
-                {
-                    DrawRectangleRec(p2Punch.GetRect(), Fade(ORANGE, 0.35f));
-                    DrawRectangleLinesEx(p2Punch.GetRect(), 2.0f, ORANGE);
-                }
-            }
-        }*/
 
         bool p1HasWeapon = (player1.GetWeapon1() != nullptr && p1WeaponTimer > 0.0f);
         int p1ActiveSlot = (player1.GetActualWeapon() == Weapon2) ? 2 : 1;
@@ -655,12 +678,11 @@ int main()
 
             DrawText(
                 TextFormat(
-                    "P1->BOT | Arma:%s (%.1fs) | Mov:%s | Atk:%d | InvP2:%.2f | Hits:%d %s",
+                    "P1->BOT | Arma:%s (%.1fs) | Mov:%s | Atk:%d | Hits:%d %s",
                     hasSword ? "SI" : "NO",
                     p1WeaponTimer,
                     moveName,
                     player1.GetIsAttack() ? 1 : 0,
-                    p2InvulnTimer,
                     p1BotHitCount,
                     (p1BotHitFlashTimer > 0.0f) ? "[HIT!]" : ""
                 ),
@@ -784,9 +806,9 @@ int main()
             {
                 if (matchOutcome == 1)
                 {
-                titleText = "VICTORIA";
-                subtitleText = "¡Has ganado la partida! ¡Felicidades!";
-                accentColor = (Color){80, 220, 110, 255};
+                    titleText = "VICTORIA";
+                    subtitleText = "¡Has ganado la partida! ¡Felicidades!";
+                    accentColor = (Color){80, 220, 110, 255};
                 }
                 else
                 {

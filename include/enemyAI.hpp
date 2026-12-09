@@ -72,6 +72,13 @@ private:
     bool hasActivePickup = false;
     Vector2 activePickupPos = { 0.0f, 0.0f };
 
+    float hitStunTimer = 0.0f;
+    float invulnTimer = 0.0f;
+    float blinkAccum = 0.0f;
+    bool drawVisible = true;
+    float knockbackDirX = 0.0f;
+    float knockbackTimer = 0.0f;
+
     // Estado del combo encadenable:
     // 0 = neutro, 1 = tras Punch, 2 = tras Thrust (Normal1), 3 = tras RotaryCut (Normal2)
     int comboStage = 0;
@@ -148,6 +155,10 @@ public:
     bool IsUsingCrimsonOrbit() const { return cpuCombat.GetCurrentMove() == weaponMoves.Special1; }
     bool IsUsingNeonBurst() const { return cpuCombat.GetCurrentMove() == weaponMoves.Special2; }
     bool TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDamage, float& outEnergyGain);
+    void ApplyHitFrom(float attackerCenterX, float amount, float stunDuration = 1.0f);
+    bool IsStunned() const { return hitStunTimer > 0.0f; }
+    bool IsInvulnerable() const { return invulnTimer > 0.0f; }
+
     const Hitbox& GetAttackHitbox() const { return attackHitbox; }
     void DrawAttackHitbox(Color color = ORANGE) const { attackHitbox.Draw(color); }
 };

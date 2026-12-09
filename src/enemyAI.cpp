@@ -411,6 +411,24 @@ AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking,
     return AIAction::IDLE;
 }
 
+void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, float stunDuration) {
+    if (invulnTimer > 0.0f) return;
+
+    TakeDamage(amount);
+    float myCenterX = CPUPosition.x + size.x * 0.5f;
+    knockbackDirX = (attackerCenterX <= myCenterX) ? 1.0f : -1.0f;
+    hitStunTimer = stunDuration;
+    invulnTimer = 0.0f;
+    knockbackTimer = 0.0f;
+    blinkAccum = 0.0f;
+    drawVisible = true;
+    currentAction = AIAction::IDLE;
+    comboStage = 0;
+    attackHitApplied = false;
+    attackHitbox.SetActive(false);
+    ResetVisualOffsets();
+}
+
 void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth, int screenHeight,
                      bool hasPickupActive, Vector2 pickupPos) {
     float dt = GetFrameTime();
@@ -423,6 +441,51 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
         if (weaponTimer <= 0.0f) {
             UnequipWeapon();
         }
+    }
+
+    // Invulnerabilidad (corre después de salir del stun)
+    if (invulnTimer > 0.0f) {
+        invulnTimer -= dt;
+        if (invulnTimer < 0.0f) invulnTimer = 0.0f;
+        blinkAccum += dt;
+        if (blinkAccum >= 0.07f) {
+            blinkAccum = 0.0f;
+            drawVisible = !drawVisible;
+        }
+    } else if (hitStunTimer <= 0.0f) {
+        blinkAccum = 0.0f;
+        drawVisible = true;
+    }
+
+    // 1. Stun (1.0s): se queda quieto recibiendo el combo sin invulnerabilidad
+    if (hitStunTimer > 0.0f) {
+        hitStunTimer -= dt;
+        drawVisible = true;
+        if (hitStunTimer <= 0.0f) {
+            hitStunTimer = 0.0f;
+            knockbackTimer = 0.16f; // Sale expulsado al terminar el segundo de stun
+            invulnTimer = 2.5f;     // Comienza la invulnerabilidad tras la expulsión
+            blinkAccum = 0.0f;
+            drawVisible = false;
+        } else {
+            currentAction = AIAction::IDLE;
+            attackHitbox.SetActive(false);
+            RunMove(moveSet.Standing, 0.0f, 0.0f);
+            return;
+        }
+    }
+
+    // 2. Expulsión horizontal al terminar el stun
+    if (knockbackTimer > 0.0f) {
+        knockbackTimer -= dt;
+        if (knockbackTimer < 0.0f) knockbackTimer = 0.0f;
+        CPUPosition.x += knockbackDirX * 1450.0f * dt;
+        position = CPUPosition;
+        ClampToScreen(screenWidth, screenHeight);
+        currentAction = AIAction::IDLE;
+        attackHitbox.SetActive(false);
+        RunMove(moveSet.Standing, 0.0f, 0.0f);
+        return;
     }
 
     reactionTimer += dt;

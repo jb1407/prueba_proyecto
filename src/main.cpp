@@ -1,246 +1,196 @@
-#include "Mechanics.hpp"
+#include <cstdlib>
+#include <ctime>
+#include <memory>
+#include "raylib.h"
+#include "CombatSystem.hpp"
+#include "enemyAI.hpp"
+#include "hitbox.hpp"
 
-enum class FacingDir {
-    RIGHT,
-    LEFT
-};
-
-struct TimedInput {
-    char dir; // 'U', 'D', 'L', 'R', 'N'
-    double timestamp;
-};
-
-static char GetCurrentDirToken() {
-    bool up    = IsKeyDown(KEY_W);
-    bool down  = IsKeyDown(KEY_S);
-    bool left  = IsKeyDown(KEY_A);
-    bool right = IsKeyDown(KEY_D);
-
-    if (down && right) return 'F'; // Diagonal abajo-adelante (derecha)
-    if (down && left)  return 'B'; // Diagonal abajo-atras (izquierda)
-    if (down)          return 'D';
-    if (right)         return 'R';
-    if (left)          return 'L';
-    if (up)            return 'U';
-    return 'N';
-}
-
-static bool HasQuarterCircleForwardInput(const std::deque<TimedInput>& history, FacingDir facing, double now, double windowSec = 0.65) {
-    // Secuencia esperada segun orientacion:
-    // Derecha (adelante = R): R -> D (o diagonal hacia adelante) -> R
-    // Izquierda (adelante = L): L -> D (o diagonal hacia adelante) -> L
-    char fwd   = (facing == FacingDir::RIGHT) ? 'R' : 'L';
-    char down  = 'D';
-    char diagF = (facing == FacingDir::RIGHT) ? 'F' : 'B';
-
-    int stage = 0; // 0: busca adelante, 1: busca abajo/diag, 2: busca adelante final
-    for (const auto& item : history) {
-        if ((now - item.timestamp) > windowSec) continue;
-
-        if (stage == 0 && item.dir == fwd) {
-            stage = 1;
-        } else if (stage == 1 && (item.dir == down || item.dir == diagF)) {
-            stage = 2;
-        } else if (stage == 2 && item.dir == fwd) {
-            return true;
+namespace
+{
+    const char *ActionToString(AIAction action)
+    {
+        switch (action)
+        {
+        case AIAction::IDLE:
+            return "IDLE";
+        case AIAction::APPROACH:
+            return "APPROACH";
+        case AIAction::DASH_FORWARD:
+            return "DASH_FORWARD";
+        case AIAction::RETREAT:
+            return "RETREAT";
+        case AIAction::ATTACK_LIGHT:
+            return "ATTACK_LIGHT";
+        case AIAction::ATTACK_HEAVY:
+            return "ATTACK_HEAVY";
+        case AIAction::BLOCK:
+            return "BLOCK";
+        case AIAction::ATTACK_PUNCH:
+            return "ATTACK_PUNCH";
+        case AIAction::SPECIAL_1:
+            return "SPECIAL_1 (CrimsonOrbit)";
+        case AIAction::SPECIAL_2:
+            return "SPECIAL_2 (NeonBurst)";
+        default:
+            return "UNKNOWN";
         }
     }
-    return false;
-}
 
-int main() {
-    const int screenWidth = 1280;
-    const int screenHeight = 720;
+    void ClampPositionToScreen(Vector2 &pos, float width, float height, int screenWidth, int screenHeight)
+    {
+        if (pos.x < 0.0f)
+            pos.x = 0.0f;
+        if (pos.y < 0.0f)
+            pos.y = 0.0f;
+        if (pos.x > (float)screenWidth - width)
+            pos.x = (float)screenWidth - width;
+        if (pos.y > (float)screenHeight - height)
+            pos.y = (float)screenHeight - height;
+    }
+} // namespace
 
-    InitWindow(screenWidth, screenHeight, "Prueba Mechanics - Controles y Combos");
+int main()
+{
+    std::srand(static_cast<unsigned int>(std::time(nullptr)));
+
+    const int screenWidth = 1600;
+    const int screenHeight = 900;
+
+    InitWindow(screenWidth, screenHeight, "Prueba EnemyAI - Neon Sword Red");
     SetTargetFPS(60);
 
+    // 1. Cargar assets
     AssetManager assetManager(101);
     LoadAssetsToTable(assetManager);
 
-    // Animaciones base
-    Animation* idleAnim     = assetManager.Search("C_Standing");
-    Animation* walkAnim     = assetManager.Search("C_Walk");
-    Animation* walkUpAnim   = assetManager.Search("C_WalkUP");
-    Animation* walkDownAnim = assetManager.Search("C_WalkDown");
-    Animation* backAnim     = assetManager.Search("C_Backward");
-    Animation* punchAnim    = assetManager.Search("C_Punch");
+    float playerStartX = screenWidth * 0.22f;
+    float playerStartY = (screenHeight * 0.5f) - 100.0f;
 
-    // Animaciones de espada (Neon Sword Red)
-    Animation* nsr1Char     = assetManager.Search("NSR_Normal1(Character)");
-    Animation* nsr1Sword    = assetManager.Search("NSR_Normal1(Sword)");
-    Animation* nsr2Char     = assetManager.Search("NSR_Normal2(Character)");
-    Animation* nsr2Sword    = assetManager.Search("NSR_Normal2(Sword)");
-    Animation* nsrSp1Char   = assetManager.Search("NSR_Special1(Character)");
-    Animation* nsrSp1Sword  = assetManager.Search("NSR_Special1(Sword)");
-    Animation* nsrSp1Circle = assetManager.Search("NSR_Special1(Circle)");
+    float enemyStartX = screenWidth * 0.68f;
+    float enemyStartY = (screenHeight * 0.5f) - 100.0f;
 
-    // Posicion y offsets persistentes (Move almacena Vector2& por referencia)
-    Vector2 pos = { 450.0f, 260.0f };
-    Vector2 zeroOffset = { 0.0f, 0.0f };
+    PlayerPosition = {playerStartX, playerStartY};
+    PlayerOffSet1 = PlayerPosition;
+    PlayerOffSet2 = PlayerPosition;
 
-    // Crear objetos Move[cite: 3, 6]
-    Move idleMove("Idle", 0, idleAnim, nullptr, nullptr, pos, zeroOffset, zeroOffset);
-    Move walkMove("Walk", 1, walkAnim, nullptr, nullptr, pos, zeroOffset, zeroOffset);
-    Move walkUpMove("WalkUp", 1, walkUpAnim, nullptr, nullptr, pos, zeroOffset, zeroOffset);
-    Move walkDownMove("WalkDown", 1, walkDownAnim, nullptr, nullptr, pos, zeroOffset, zeroOffset);
-    Move backdashMove("Backdash", 2, backAnim, nullptr, nullptr, pos, zeroOffset, zeroOffset);
-    Move punchMove("Punch", 3, punchAnim, nullptr, nullptr, pos, zeroOffset, zeroOffset);
+    // 2. Construir MoveSets (base + Neon Sword Red con offsets del jugador)
+    MoveSetData moveSetData;
+    MoveSetBase playerMoveBase = moveSetData.CharacterMoveSetDefault(assetManager, &PlayerPosition);
+    MoveSetWeapons nsrMoves = moveSetData.NeonSwordRedMoves(assetManager, &PlayerPosition, &PlayerOffSet1, &PlayerOffSet2);
 
-    Move nsrNormal1("NSR_Normal1", 4, nsr1Char, nsr1Sword, nullptr, pos, pos, zeroOffset);
-    Move nsrNormal2("NSR_Normal2", 5, nsr2Char, nsr2Sword, nullptr, pos, pos, zeroOffset);
-    Move nsrSpecial1("NSR_Special1", 6, nsrSp1Char, nsrSp1Sword, nsrSp1Circle, pos, pos, pos);
+    Weapon neonSwordRed("NeonSwordRed", nsrMoves, 0, true);
 
-    // Reglas de encadenamiento:
-    // Normal 1 -> Normal 2
-    nsrNormal1.AddAllowedFollowUp("NSR_Normal2");
-    // Normal 2 -> Special 1
-    nsrNormal2.AddAllowedFollowUp("NSR_Special1");
-    // Special 1 -> Normal 2 (encadenable de nuevo)
-    nsrSpecial1.AddAllowedFollowUp("NSR_Normal2");
+    Player player(100, 0, 100, 0, &neonSwordRed, nullptr, false, playerMoveBase);
+    player.SetActualWeapon(Weapon1);
 
-    CombatManager combat(nullptr, &idleMove, 0);
-    Move* lastCompletedMove = nullptr;
+    Combat playerCombat(&player, 0, 0, false, 0.0f, false, 0);
 
-    FacingDir facing = FacingDir::RIGHT;
-    float walkSpeed = 4.5f;
-    float backdashTimer = 0.0f;
-    float backdashDirX = -1.0f;
-    float backdashSpeed = 11.0f;
+    Difficulty currentDiff = Difficulty::MEDIUM;
+    auto enemy = std::make_unique<EnemyAI>(enemyStartX, enemyStartY, assetManager, currentDiff);
 
-    std::deque<TimedInput> inputHistory;
-    char lastDirToken = 'N';
-    std::string status = "WASD: Mover | I: Backdash | O: Golpe | U: Espada N1/N2 | Fwd-Down-Fwd+U: Especial 1";
+    // Hurtbox del enemigo para recibir golpes del jugador
+    Hitbox enemyHurtbox(enemy->GetPosition().x, enemy->GetPosition().y, 115.0f, 200.0f, true);
 
-    auto activateMove = [&](Move* targetMove, bool requireChain) {
-        if (targetMove == nullptr) return false;
-        combat.SetPrevMove(lastCompletedMove);
-        combat.SetCurrentMove(targetMove);
+    while (!WindowShouldClose())
+    {
+        float dt = GetFrameTime();
 
-        if (requireChain && !combat.ValidatePrevMove()) {
-            combat.SetCurrentMove(lastCompletedMove ? lastCompletedMove : &idleMove);
-            return false;
+        if (IsKeyPressed(KEY_ONE))
+        {
+            currentDiff = Difficulty::EASY;
+            enemy = std::make_unique<EnemyAI>(enemy->GetPosition().x, enemy->GetPosition().y, assetManager, currentDiff);
+        }
+        else if (IsKeyPressed(KEY_TWO))
+        {
+            currentDiff = Difficulty::MEDIUM;
+            enemy = std::make_unique<EnemyAI>(enemy->GetPosition().x, enemy->GetPosition().y, assetManager, currentDiff);
+        }
+        else if (IsKeyPressed(KEY_THREE))
+        {
+            currentDiff = Difficulty::HARD;
+            enemy = std::make_unique<EnemyAI>(enemy->GetPosition().x, enemy->GetPosition().y, assetManager, currentDiff);
         }
 
-        // Reiniciar frames de las capas del nuevo movimiento
-        if (targetMove->GetAnimation1()) { targetMove->GetAnimation1()->currentFrame = 0; targetMove->GetAnimation1()->tickCounter = 0; }
-        if (targetMove->GetAnimation2()) { targetMove->GetAnimation2()->currentFrame = 0; targetMove->GetAnimation2()->tickCounter = 0; }
-        if (targetMove->GetAnimation3()) { targetMove->GetAnimation3()->currentFrame = 0; targetMove->GetAnimation3()->tickCounter = 0; }
+        // Mantener offsets alineados cuando no se está en medio de un ataque con espada
+        if (!player.GetIsAttack())
+        {
+            PlayerOffSet1 = PlayerPosition;
+            PlayerOffSet2 = PlayerPosition;
 
-        lastCompletedMove = targetMove;
-        return true;
-    };
-
-    while (!WindowShouldClose()) {
-        double now = GetTime();
-
-        // Registrar cambios de direccion para el movimiento especial
-        char dirToken = GetCurrentDirToken();
-        if (dirToken != 'N' && dirToken != lastDirToken) {
-            inputHistory.push_back({ dirToken, now });
-            if (inputHistory.size() > 12) inputHistory.pop_front();
-        }
-        lastDirToken = dirToken;
-
-        // Backdash activo (tecla I)
-        if (IsKeyPressed(KEY_I) && backdashTimer <= 0.0f) {
-            if (IsKeyDown(KEY_A)) {
-                backdashDirX = -1.0f;
-            } else if (IsKeyDown(KEY_D)) {
-                backdashDirX = 1.0f;
-            } else {
-                backdashDirX = (facing == FacingDir::RIGHT) ? -1.0f : 1.0f;
-            }
-            backdashTimer = 0.22f;
-            activateMove(&backdashMove, false);
-            status = (backdashDirX < 0.0f) ? "Backdash hacia izquierda (I)" : "Backdash hacia derecha (I)";
+        
         }
 
-        if (backdashTimer > 0.0f) {
-            backdashTimer -= GetFrameTime();
-            pos.x += backdashDirX * backdashSpeed;
-            if (backdashTimer <= 0.0f) {
-                activateMove(&idleMove, false);
-            }
-        } else {
-            // Ataque especial 1: Adelante -> Abajo -> Adelante + U (solo encadenable desde Normal 2)
-            if (IsKeyPressed(KEY_U) && HasQuarterCircleForwardInput(inputHistory, facing, now)) {
-                inputHistory.clear();
-                if (activateMove(&nsrSpecial1, true)) {
-                    status = "Especial 1 ejecutado (encadenable de nuevo a Normal 2 con U)";
-                } else {
-                    status = "Especial 1 bloqueado: requiere haber ejecutado Normal 2 antes";
-                }
-            }
-            // Ataques de espada con U: Normal 1 si no viene de Normal 1/Especial 1, o Normal 2 si es encadenable
-            else if (IsKeyPressed(KEY_U)) {
-                if (lastCompletedMove == &nsrNormal1 || lastCompletedMove == &nsrSpecial1) {
-                    if (activateMove(&nsrNormal2, true)) {
-                        status = "Espada Normal 2 encadenado (U -> Fwd-Down-Fwd+U para Especial 1)";
-                    }
-                } else {
-                    activateMove(&nsrNormal1, false);
-                    status = "Espada Normal 1 ejecutado (pulsa U de nuevo para Normal 2)";
-                }
-            }
-            // Golpe normal con O
-            else if (IsKeyPressed(KEY_O)) {
-                activateMove(&punchMove, false);
-                lastCompletedMove = nullptr; // Rompe cadena de espada al usar golpe normal
-                status = "Golpe normal (O)";
-            }
-            // Movimiento con WASD
-            else {
-                bool moved = false;
-                if (IsKeyDown(KEY_D)) {
-                    pos.x += walkSpeed;
-                    facing = FacingDir::RIGHT;
-                    activateMove(&walkMove, false);
-                    moved = true;
-                } else if (IsKeyDown(KEY_A)) {
-                    pos.x -= walkSpeed;
-                    facing = FacingDir::LEFT;
-                    activateMove(&walkMove, false);
-                    moved = true;
-                }
-
-                if (IsKeyDown(KEY_W)) {
-                    pos.y -= walkSpeed;
-                    activateMove(&walkUpMove, false);
-                    moved = true;
-                } else if (IsKeyDown(KEY_S)) {
-                    pos.y += walkSpeed;
-                    activateMove(&walkDownMove, false);
-                    moved = true;
-                }
-
-                if (!moved) {
-                    activateMove(&idleMove, false);
-                }
-            }
-        }
-
-        // Mantener dentro de la pantalla
-        if (pos.x < 0.0f) pos.x = 0.0f;
-        if (pos.y < 0.0f) pos.y = 0.0f;
-        if (pos.x > screenWidth - 120.0f) pos.x = screenWidth - 120.0f;
-        if (pos.y > screenHeight - 150.0f) pos.y = screenHeight - 150.0f;
-
-        bool flipX = (facing == FacingDir::LEFT);
+        Vector2 playerCenter = {
+            PlayerPosition.x + 57.5f,
+            PlayerPosition.y + 100.0f};
 
         BeginDrawing();
-        ClearBackground(DARKGRAY);
+        ClearBackground((Color){110, 116, 130, 255});
 
-        DrawText(status.c_str(), 20, 20, 20, RAYWHITE);
-        DrawText("WASD: Caminar | I (+A/D): Backdash | O: Golpe | U: Espada N1 -> N2 | Fwd-Down-Fwd+U: Esp. 1 <-> N2", 20, 50, 17, LIGHTGRAY);
+        // Actualiza y dibuja el moveset NSR (con fallback automático a movimiento base)
+        playerCombat.UpdateMoveNSRPlayer1();
+        ClampPositionToScreen(PlayerPosition, 115.0f, 200.0f, screenWidth, screenHeight);
 
-        if (combat.ValidateMove()) {
-            combat.ExecuteMove(0, 0, flipX, 0.0f, false);
+        if (!player.GetIsAttack())
+        {
+            PlayerOffSet1 = PlayerPosition;
+            PlayerOffSet2 = PlayerPosition;
         }
+
+        // Actualiza y dibuja al enemigo
+        enemy->Update(playerCenter, player.GetIsAttack(), screenWidth, screenHeight);
+
+        // 1. Actualizar hurtboxes
+        playerCombat.UpdatePlayerHurtbox();
+
+        bool isEnemyRetreating = (enemy->GetCurrentAction() == AIAction::RETREAT);
+        float enemyHurtboxHeight = isEnemyRetreating ? 100.0f : 200.0f;
+        float enemyHurtboxOffsetY = isEnemyRetreating ? 100.0f : 0.0f;
+        enemyHurtbox = Hitbox(enemy->GetPosition().x, enemy->GetPosition().y + enemyHurtboxOffsetY, 115.0f, enemyHurtboxHeight, true);
+
+        // 2. Actualizar hitboxes y daño del jugador desde CombatSystem
+        playerCombat.UpdatePlayerHitboxes(dt, enemyHurtbox.GetRect(), [&](float dmg) {
+            enemy->TakeDamage(dmg);
+        });
+
+        // 3. Hitbox y daño del ataque del enemigo (encapsulados en EnemyAI)
+        enemy->UpdateAttackHitbox(playerCenter);
+        int enemyDamage = 0;
+        if (enemy->TryApplyAttackHit(playerCombat.GetPlayerHurtbox().GetRect(), enemyDamage))
+        {
+            if (player.GetHealth() > enemyDamage)
+                player.SetHealth(player.GetHealth() - enemyDamage);
+            else
+                player.SetHealth(0);
+        }
+
+        // 4. Dibujar cajas para calibrar en pantalla
+        playerCombat.GetPlayerHurtbox().Draw(GREEN);
+        enemyHurtbox.Draw(SKYBLUE);
+        playerCombat.GetPunchHitbox().Draw(RED);
+        playerCombat.GetSwordHitbox().Draw(MAGENTA);
+        enemy->DrawAttackHitbox(ORANGE);
+
+        const char *diffLabel =
+            (currentDiff == Difficulty::EASY) ? "EASY" : (currentDiff == Difficulty::MEDIUM) ? "MEDIUM"
+                                                                                             : "HARD";
+
+        DrawText(TextFormat("Dificultad [1: EASY | 2: MEDIUM | 3: HARD]: %s", diffLabel), 20, 20, 22, YELLOW);
+        DrawText(TextFormat("HP Jugador: %d | HP Enemigo: %.0f | Accion CPU: %s",
+                            player.GetHealth(), enemy->GetHealth(), ActionToString(enemy->GetCurrentAction())),
+                 20, 50, 20, RAYWHITE);
+        DrawText(TextFormat("Jugador Pos: (%.0f, %.0f) | Enemigo Pos: (%.0f, %.0f)",
+                            PlayerPosition.x, PlayerPosition.y,
+                            enemy->GetPosition().x, enemy->GetPosition().y),
+                 20, 76, 18, LIGHTGRAY);
+        DrawText("WASD: Mover | I: Punch | O: Backward | U: Thrust -> U: RotaryCut", 20, 102, 18, LIGHTGRAY);
+        DrawText("D,S,D+U: CrimsonOrbit | D,A,D+U: NeonBurst (invierte si miras izq)", 20, 125, 18, LIGHTGRAY);
 
         EndDrawing();
     }
 
+    enemy.reset();
     CloseWindow();
     return 0;
 }

@@ -1,6 +1,7 @@
 #include "CombatSystem.hpp"
 #include <cmath>
 #include <deque>
+#include <string>
 
 MoveSetData::MoveSetData() {}
 
@@ -253,6 +254,7 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
 
     bool swordWindowActive = false;
     bool centerOnPlayer = false;
+    bool isSwordNormal1Box = false;
     float swordW = 130.0f;
     float swordH = 55.0f;
     float swordOffsetY = 55.0f;
@@ -260,19 +262,32 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
     float swordDamage = 3.0f;
     float swordEnergyGain = 2.0f;
 
+    const bool isPlasmaPiercer = (activeWeapon != nullptr && activeWeapon->GetWeaponName() == "PlasmaPiercer");
+
     if (P->GetIsAttack() && activeWeapon != nullptr && activeMove != nullptr)
     {
         MoveSetWeapons nsrMoves = activeWeapon->GetMoveSet();
 
         if (activeMove == nsrMoves.Normal1)
         {
-            swordW = 200.0f;
-            swordH = 35.0f;
-            swordOffsetY = 120.0f;
-            swordGapX = 5.0f;
             swordDamage = 3.0f;
             swordEnergyGain = 2.0f;
             swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 4);
+
+            if (isPlasmaPiercer)
+            {
+                swordW = 55.0f;
+                swordH = 45.0f;
+                swordOffsetY = 120.0f;
+                swordGapX = 5.0f;
+            }
+            else
+            {
+                // Cuadradito solo para Normal1 de la espada
+                isSwordNormal1Box = true;
+                swordW = 55.0f;
+                swordH = 45.0f;
+            }
         }
         else if (activeMove == nsrMoves.Normal2)
         {
@@ -344,7 +359,38 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
         float sHitX = 0.0f;
         float sHitY = 0.0f;
 
-        if (centerOnPlayer)
+        if (isPlasmaPiercer)
+        {
+            swordW = 55.0f;
+            swordH = 45.0f;
+
+            // Ajustes del cuadradito de 55x45 para la punta de la lanza
+            float rightSpearShiftX = 110.0f;   // +X mueve más a la derecha al mirar a la derecha (FlipX == false)
+            float leftSpearShiftX  = 0.0f;     // +X mueve más a la derecha al mirar a la izquierda (FlipX == true)
+            float spearOffsetY     = 140.0f;   // Altura en Y desde PosPtr->y
+
+            sHitX = FlipX
+                        ? (PosPtr->x - swordW - 5.0f + leftSpearShiftX)
+                        : (PosPtr->x + 115.0f + 5.0f + rightSpearShiftX);
+            sHitY = PosPtr->y + spearOffsetY;
+        }
+        else if (isSwordNormal1Box)
+        {
+            // Cuadradito de 55x45 para Normal1 de la espada (ajustable en X e Y por lado)
+            float rightSwordShiftX  = 120.0f;   // +X mueve más a la derecha al mirar a la derecha (FlipX == false)
+            float rightSwordOffsetY = 120.0f;  // Altura en Y al mirar a la derecha
+
+            float leftSwordShiftX   = -120.0f;    // +X mueve más a la derecha al mirar a la izquierda (FlipX == true)
+            float leftSwordOffsetY  = 120.0f;  // Altura en Y al mirar a la izquierda
+
+            sHitX = FlipX
+                        ? (PosPtr->x - swordW - 5.0f + leftSwordShiftX)
+                        : (PosPtr->x + 115.0f + 5.0f + rightSwordShiftX);
+            sHitY = FlipX
+                        ? (PosPtr->y + leftSwordOffsetY)
+                        : (PosPtr->y + rightSwordOffsetY);
+        }
+        else if (centerOnPlayer)
         {
             sHitX = (PosPtr->x + 57.5f) - (swordW * 0.5f);
             sHitY = (PosPtr->y + 100.0f) - (swordH * 0.5f);
@@ -352,8 +398,8 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
         else
         {
             sHitX = FlipX
-                              ? (PosPtr->x - swordW - swordGapX)
-                              : (PosPtr->x + 115.0f + swordGapX);
+                        ? (PosPtr->x - swordW - swordGapX)
+                        : (PosPtr->x + 115.0f + swordGapX);
             sHitY = PosPtr->y + swordOffsetY;
         }
 
@@ -613,37 +659,63 @@ void Combat::UpdateMoveNSRPlayer1()
             layerPos.y = PosPtr->y + baseY + (flip ? flipYOff : 0.0f);
         };
 
-        if (mv == nsr.Normal1)
+        const std::string weaponName = activeWeapon->GetWeaponName();
+
+        if (weaponName == "PlasmaPiercer")
         {
-            DepthSwapStart = 0;
-            DepthSwapEnd   = 0;
-            applyLayerOffset(*OffSet1Ptr, 5.0f, 125.0f, -280.0f, 0.0f);
+            if (mv == nsr.Normal1)
+            {
+                DepthSwapStart = 0;
+                DepthSwapEnd   = 999; // Arma por delante de Anim1 (personaje)
+                applyLayerOffset(*OffSet1Ptr, 0.0f, 0.0f, -100.0f, 0.0f);
+            }
+            else if (mv == nsr.Normal2)
+            {
+                DepthSwapStart = 0;
+                DepthSwapEnd   = 999;
+                applyLayerOffset(*OffSet1Ptr, 0.0f, 0.0f, -50.0f, 0.0f);
+            }
+            else if (mv == nsr.Special1)
+            {
+                DepthSwapStart = 0;
+                DepthSwapEnd   = 999;
+                applyLayerOffset(*OffSet1Ptr, 0.0f, 0.0f, -50.0f, 0.0f);
+            }
         }
-        else if (mv == nsr.Normal2)
+        else
         {
-            DepthSwapStart = 5;
-            DepthSwapEnd   = 12;
-            applyLayerOffset(*OffSet1Ptr, -160.0f, -90.0f, -350.0f, -10.0f);
-        }
-        else if (mv == nsr.Special1)
-        {
-            DepthSwapStart = 4;
-            DepthSwapEnd   = 14;
-            applyLayerOffset(*OffSet1Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
-            applyLayerOffset(*OffSet2Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
-        }
-        else if (mv == nsr.Special2)
-        {
-            DepthSwapStart = 0;
-            DepthSwapEnd   = 0;
-            applyLayerOffset(*OffSet1Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
-            applyLayerOffset(*OffSet2Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
-        }
-        else if (mv == nsr.Ultimate)
-        {
-            DepthSwapStart = 0;
-            DepthSwapEnd   = 0;
-            applyLayerOffset(*OffSet1Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
+            if (mv == nsr.Normal1)
+            {
+                DepthSwapStart = 0;
+                DepthSwapEnd   = 0;
+                applyLayerOffset(*OffSet1Ptr, 5.0f, 125.0f, -210.0f, 0.0f);
+            }
+            else if (mv == nsr.Normal2)
+            {
+                DepthSwapStart = 5;
+                DepthSwapEnd   = 12;
+                applyLayerOffset(*OffSet1Ptr, -160.0f, -90.0f, -350.0f, -10.0f);
+            }
+            else if (mv == nsr.Special1)
+            {
+                DepthSwapStart = 4;
+                DepthSwapEnd   = 14;
+                applyLayerOffset(*OffSet1Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
+                applyLayerOffset(*OffSet2Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
+            }
+            else if (mv == nsr.Special2)
+            {
+                DepthSwapStart = 0;
+                DepthSwapEnd   = 0;
+                applyLayerOffset(*OffSet1Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
+                applyLayerOffset(*OffSet2Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
+            }
+            else if (mv == nsr.Ultimate)
+            {
+                DepthSwapStart = 0;
+                DepthSwapEnd   = 0;
+                applyLayerOffset(*OffSet1Ptr, 0.0f, 0.0f, 0.0f, 0.0f);
+            }
         }
     };
 

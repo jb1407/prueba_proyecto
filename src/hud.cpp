@@ -122,17 +122,12 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
         bool w1Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 1);
         bool w2Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 2);
 
-        DrawWeaponSlotBox(w1Box, "W1", fighter.weapon1Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 1, w1Active, font);
-        DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 2, w2Active, font);
+        bool w1HasIcon = fighter.hasWeapon && (fighter.weapon1Icon.id != 0);
+        bool w2HasIcon = fighter.hasWeapon && (fighter.weapon2Icon.id != 0);
 
-        float startX = w2Box.x + w2Box.width + 12.0f;
-        float baseW = std::max(40.0f, rightEdge - startX);
-        float finalW = isUltimateReady ? (baseW + 10.0f) : baseW;
-
-        DrawRectangleRec({ startX, finalY, finalW, finalH }, Fade(BLACK, 0.75f));
-        DrawRectangleRec({ startX, finalY, finalW * ePct, finalH }, energyColor);
-        DrawRectangleLinesEx({ startX, finalY, finalW, finalH }, isUltimateReady ? 2.5f : 1.5f, isUltimateReady ? SKYBLUE : WHITE);
-    } else {
+        DrawWeaponSlotBox(w1Box, "W1", fighter.weapon1Icon, w1HasIcon, w1Active, font);
+        DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, w2HasIcon, w2Active, font);
+        } else {
         // Derecha (simétrico): [=== Barra energía ===]  <--  [W1] [W2]
         Rectangle w2Box{ rightEdge - slotW, y, slotW, slotH };
         Rectangle w1Box{ w2Box.x - slotGap - slotW, y, slotW, slotH };
@@ -140,17 +135,11 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
         bool w1Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 1);
         bool w2Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 2);
 
-        DrawWeaponSlotBox(w1Box, "W1", fighter.weapon1Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 1, w1Active, font);
-        DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, fighter.hasWeapon && fighter.activeWeaponSlot == 2, w2Active, font);
+        bool w1HasIcon = fighter.hasWeapon && (fighter.weapon1Icon.id != 0);
+        bool w2HasIcon = fighter.hasWeapon && (fighter.weapon2Icon.id != 0);
 
-        float w1LeftEdge = w1Box.x;
-        float baseW = std::max(40.0f, (w1LeftEdge - 12.0f) - baseX);
-        float finalW = isUltimateReady ? (baseW + 10.0f) : baseW;
-        float finalX = isUltimateReady ? std::max(0.0f, baseX - 10.0f) : baseX;
-
-        DrawRectangleRec({ finalX, finalY, finalW, finalH }, Fade(BLACK, 0.75f));
-        DrawRectangleRec({ finalX, finalY, finalW * ePct, finalH }, energyColor);
-        DrawRectangleLinesEx({ finalX, finalY, finalW, finalH }, isUltimateReady ? 2.5f : 1.5f, isUltimateReady ? SKYBLUE : WHITE);
+        DrawWeaponSlotBox(w1Box, "W1", fighter.weapon1Icon, w1HasIcon, w1Active, font);
+        DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, w2HasIcon, w2Active, font);
     }
 }
 

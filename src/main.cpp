@@ -41,31 +41,48 @@ namespace
         return (p.GetActualWeapon() == Weapon2) ? p.GetWeapon2() : p.GetWeapon1();
     }
 
-    void EquipPickupToPlayer(Player& p, Weapon* swordPtr, Weapon* spearPtr, PickupType pickedType, float duration, float& weaponTimer)
+    void EquipPickupToPlayer(
+        Player& p,
+        Weapon* swordPtr,
+        Weapon* spearPtr,
+        PickupType pickedType,
+        float duration,
+        float& w1Timer,
+        float& w2Timer)
     {
         Weapon* incoming = (pickedType == PickupType::SPEAR) ? spearPtr : swordPtr;
         if (incoming == nullptr) return;
 
-        weaponTimer = duration;
+        // 1. Si ya tiene esta misma arma en Weapon1 o Weapon2, refresca su timer sin alterar la otra ranura
+        if (p.GetWeapon1() == incoming)
+        {
+            w1Timer = duration;
+            p.SetActualWeapon(Weapon1);
+            return;
+        }
+        if (p.GetWeapon2() == incoming)
+        {
+            w2Timer = duration;
+            p.SetActualWeapon(Weapon2);
+            return;
+        }
 
+        // 2. Si Weapon1 está libre, guarda ahí (sea espada o lanza)
         if (p.GetWeapon1() == nullptr)
         {
             p.SetWeapon1(incoming);
+            w1Timer = duration;
             p.SetActualWeapon(Weapon1);
+            return;
         }
-        else if (p.GetWeapon1() == incoming)
-        {
-            p.SetActualWeapon(Weapon1);
-        }
-        else if (p.GetWeapon2() == nullptr || p.GetWeapon2() == incoming)
+
+        // 3. Si Weapon1 ya tiene un arma distinta y Weapon2 está libre, guarda en Weapon2
+        if (p.GetWeapon2() == nullptr)
         {
             p.SetWeapon2(incoming);
+            w2Timer = duration;
             p.SetActualWeapon(Weapon2);
-        }
-        else
-        {
-            if (p.GetActualWeapon() == Weapon1) p.SetWeapon1(incoming);
-            else p.SetWeapon2(incoming);
+            return;
         }
     }
 } // namespace
@@ -166,6 +183,7 @@ int main()
 
     int p1BotHitCount = 0;
     float p1BotHitFlashTimer = 0.0f;
+    bool showHitboxes = true;
 
     // Estado del menú, modo de juego, cuenta regresiva previa, pausa y fin de partida
     GameScreen currentScreen = SCREEN_MAIN_MENU;
@@ -190,7 +208,8 @@ int main()
     float p1BlinkAccum = 0.0f;
     bool drawP1Visible = true;
     bool p1UltimateReady = false;
-    float p1WeaponTimer = 0.0f;
+    float p1Weapon1Timer = 0.0f;
+    float p1Weapon2Timer = 0.0f;
 
     float p2Energy = 0.0f;
     float p2HitStunTimer = 0.0f;
@@ -200,7 +219,8 @@ int main()
     float p2BlinkAccum = 0.0f;
     bool drawP2Visible = true;
     bool p2UltimateReady = false;
-    float p2WeaponTimer = 0.0f;
+    float p2Weapon1Timer = 0.0f;
+    float p2Weapon2Timer = 0.0f;
 
     auto resetMatchState = [&]() {
         currentRound = 1;
@@ -228,7 +248,8 @@ int main()
         p1BlinkAccum = 0.0f;
         drawP1Visible = true;
         p1UltimateReady = false;
-        p1WeaponTimer = 0.0f;
+        p1Weapon1Timer = 0.0f;
+        p1Weapon2Timer = 0.0f;
         player1.SetWeapon1(nullptr);
         player1.SetWeapon2(nullptr);
         player1.SetActualWeapon(Weapon1);
@@ -243,7 +264,8 @@ int main()
         p2BlinkAccum = 0.0f;
         drawP2Visible = true;
         p2UltimateReady = false;
-        p2WeaponTimer = 0.0f;
+        p2Weapon1Timer = 0.0f;
+        p2Weapon2Timer = 0.0f;
         player2.SetWeapon1(nullptr);
         player2.SetWeapon2(nullptr);
         player2.SetActualWeapon(Weapon1);
@@ -264,6 +286,11 @@ int main()
     while (!WindowShouldClose())
     {
         float dt = GetFrameTime();
+
+        if (IsKeyPressed(KEY_F1))
+        {
+            showHitboxes = !showHitboxes;
+        }
 
         if (currentScreen != SCREEN_GAME_PLAYING)
         {
@@ -413,28 +440,54 @@ int main()
                 drawP1Visible = true;
             }
 
-            if (p1WeaponTimer > 0.0f)
+            // Timers independientes para Weapon1 y Weapon2 de P1
+            if (player1.GetWeapon1() != nullptr && p1Weapon1Timer > 0.0f && player1.GetActualWeapon() == Weapon1)
             {
-                p1WeaponTimer -= dt;
-                if (p1WeaponTimer <= 0.0f)
+                p1Weapon1Timer -= dt;
+                if (p1Weapon1Timer <= 0.0f)
                 {
-                    p1WeaponTimer = 0.0f;
+                    p1Weapon1Timer = 0.0f;
                     player1.SetWeapon1(nullptr);
+                    if (player1.GetWeapon2() != nullptr && p1Weapon2Timer > 0.0f)
+                    {
+                        player1.SetActualWeapon(Weapon2);
+                        p1Combat.ForceNeutralOnHitStun();
+                    }
+                    else
+                    {
+                        player1.SetIsAttack(false);
+                    }
+                }
+            }
+
+            if (player1.GetWeapon2() != nullptr && p1Weapon2Timer > 0.0f && player1.GetActualWeapon() == Weapon2)
+            {
+                p1Weapon2Timer -= dt;
+                if (p1Weapon2Timer <= 0.0f)
+                {
+                    p1Weapon2Timer = 0.0f;
                     player1.SetWeapon2(nullptr);
-                    player1.SetActualWeapon(Weapon1);
-                    player1.SetIsAttack(false);
+                    if (player1.GetWeapon1() != nullptr && p1Weapon1Timer > 0.0f)
+                    {
+                        player1.SetActualWeapon(Weapon1);
+                        p1Combat.ForceNeutralOnHitStun();
+                    }
+                    else
+                    {
+                        player1.SetIsAttack(false);
+                    }
                 }
             }
 
             // Alternar arma P1 con tecla P
-            if (p1HitStunTimer <= 0.0f && p1WeaponTimer > 0.0f && IsKeyPressed(KEY_P))
+            if (p1HitStunTimer <= 0.0f && IsKeyPressed(KEY_P))
             {
-                if (player1.GetActualWeapon() == Weapon1 && player1.GetWeapon2() != nullptr)
+                if (player1.GetActualWeapon() == Weapon1 && player1.GetWeapon2() != nullptr && p1Weapon2Timer > 0.0f)
                 {
                     player1.SetActualWeapon(Weapon2);
                     p1Combat.ForceNeutralOnHitStun();
                 }
-                else if (player1.GetActualWeapon() == Weapon2 && player1.GetWeapon1() != nullptr)
+                else if (player1.GetActualWeapon() == Weapon2 && player1.GetWeapon1() != nullptr && p1Weapon1Timer > 0.0f)
                 {
                     player1.SetActualWeapon(Weapon1);
                     p1Combat.ForceNeutralOnHitStun();
@@ -494,28 +547,54 @@ int main()
                     drawP2Visible = true;
                 }
 
-                if (p2WeaponTimer > 0.0f)
+                // Timers independientes para Weapon1 y Weapon2 de P2
+                if (player2.GetWeapon1() != nullptr && p2Weapon1Timer > 0.0f && player2.GetActualWeapon() == Weapon1)
                 {
-                    p2WeaponTimer -= dt;
-                    if (p2WeaponTimer <= 0.0f)
+                    p2Weapon1Timer -= dt;
+                    if (p2Weapon1Timer <= 0.0f)
                     {
-                        p2WeaponTimer = 0.0f;
+                        p2Weapon1Timer = 0.0f;
                         player2.SetWeapon1(nullptr);
+                        if (player2.GetWeapon2() != nullptr && p2Weapon2Timer > 0.0f)
+                        {
+                            player2.SetActualWeapon(Weapon2);
+                            p2Combat.ForceNeutralOnHitStun();
+                        }
+                        else
+                        {
+                            player2.SetIsAttack(false);
+                        }
+                    }
+                }
+
+                if (player2.GetWeapon2() != nullptr && p2Weapon2Timer > 0.0f && player2.GetActualWeapon() == Weapon2)
+                {
+                    p2Weapon2Timer -= dt;
+                    if (p2Weapon2Timer <= 0.0f)
+                    {
+                        p2Weapon2Timer = 0.0f;
                         player2.SetWeapon2(nullptr);
-                        player2.SetActualWeapon(Weapon1);
-                        player2.SetIsAttack(false);
+                        if (player2.GetWeapon1() != nullptr && p2Weapon1Timer > 0.0f)
+                        {
+                            player2.SetActualWeapon(Weapon1);
+                            p2Combat.ForceNeutralOnHitStun();
+                        }
+                        else
+                        {
+                            player2.SetIsAttack(false);
+                        }
                     }
                 }
 
                 // Alternar arma P2 con tecla J
-                if (p2HitStunTimer <= 0.0f && p2WeaponTimer > 0.0f && IsKeyPressed(KEY_J))
+                if (p2HitStunTimer <= 0.0f && IsKeyPressed(KEY_J))
                 {
-                    if (player2.GetActualWeapon() == Weapon1 && player2.GetWeapon2() != nullptr)
+                    if (player2.GetActualWeapon() == Weapon1 && player2.GetWeapon2() != nullptr && p2Weapon2Timer > 0.0f)
                     {
                         player2.SetActualWeapon(Weapon2);
                         p2Combat.ForceNeutralOnHitStun();
                     }
-                    else if (player2.GetActualWeapon() == Weapon2 && player2.GetWeapon1() != nullptr)
+                    else if (player2.GetActualWeapon() == Weapon2 && player2.GetWeapon1() != nullptr && p2Weapon1Timer > 0.0f)
                     {
                         player2.SetActualWeapon(Weapon1);
                         p2Combat.ForceNeutralOnHitStun();
@@ -564,11 +643,11 @@ int main()
         {
             if (p1HitStunTimer <= 0.0f && weaponPickup.TryCollect(p1Combat.GetPlayerHurtbox().GetRect()))
             {
-                EquipPickupToPlayer(player1, &p1NeonSwordRed, &p1PlasmaPiercer, weaponPickup.GetType(), equipDuration, p1WeaponTimer);
+                EquipPickupToPlayer(player1, &p1NeonSwordRed, &p1PlasmaPiercer, weaponPickup.GetType(), equipDuration, p1Weapon1Timer, p1Weapon2Timer);
             }
             else if (esDosJugadores && p2HitStunTimer <= 0.0f && weaponPickup.TryCollect(p2Combat.GetPlayerHurtbox().GetRect()))
             {
-                EquipPickupToPlayer(player2, &p2NeonSwordRed, &p2PlasmaPiercer, weaponPickup.GetType(), equipDuration, p2WeaponTimer);
+                EquipPickupToPlayer(player2, &p2NeonSwordRed, &p2PlasmaPiercer, weaponPickup.GetType(), equipDuration, p2Weapon1Timer, p2Weapon2Timer);
             }
             else if (!esDosJugadores && !enemyAI.HasWeapon() && weaponPickup.TryCollect({enemyAI.GetPosition().x, enemyAI.GetPosition().y, 115.0f, 200.0f}))
             {
@@ -804,21 +883,46 @@ int main()
             }
         }
 
-        Weapon* p1ActiveWeap = GetActiveWeaponPtr(player1);
-        bool p1HasWeapon = (p1ActiveWeap != nullptr && p1WeaponTimer > 0.0f);
-        int p1ActiveSlot = (player1.GetActualWeapon() == Weapon2) ? 2 : 1;
+        if (showHitboxes)
+        {
+            p1Combat.GetPlayerHurtbox().Draw(GREEN);
+            p1Combat.GetPunchHitbox().Draw(BLUE);
+            p1Combat.GetSwordHitbox().Draw(RED);
 
-        Texture2D p1Slot1Icon = (player1.GetWeapon1() == &p1PlasmaPiercer) ? spearPickupIcon : swordPickupIcon;
-        Texture2D p1Slot2Icon = (player1.GetWeapon2() == &p1PlasmaPiercer) ? spearPickupIcon : swordPickupIcon;
+            if (esDosJugadores)
+            {
+                p2Combat.GetPlayerHurtbox().Draw(GREEN);
+                p2Combat.GetPunchHitbox().Draw(BLUE);
+                p2Combat.GetSwordHitbox().Draw(RED);
+            }
+        }
+
+        Weapon* p1ActiveWeap = GetActiveWeaponPtr(player1);
+        int p1ActiveSlot = (player1.GetActualWeapon() == Weapon2) ? 2 : 1;
+        float p1ActiveTimer = (p1ActiveSlot == 2) ? p1Weapon2Timer : p1Weapon1Timer;
+        bool p1HasWeapon = (p1ActiveWeap != nullptr && p1ActiveTimer > 0.0f);
+
+        Texture2D p1Slot1Icon = (player1.GetWeapon1() != nullptr && p1Weapon1Timer > 0.0f)
+            ? ((player1.GetWeapon1() == &p1PlasmaPiercer) ? spearPickupIcon : swordPickupIcon)
+            : Texture2D{};
+        Texture2D p1Slot2Icon = (player1.GetWeapon2() != nullptr && p1Weapon2Timer > 0.0f)
+            ? ((player1.GetWeapon2() == &p1PlasmaPiercer) ? spearPickupIcon : swordPickupIcon)
+            : Texture2D{};
 
         Weapon* p2ActiveWeap = esDosJugadores ? GetActiveWeaponPtr(player2) : nullptr;
-        bool p2HasWeapon = esDosJugadores ? (p2ActiveWeap != nullptr && p2WeaponTimer > 0.0f) : enemyAI.HasWeapon();
         int p2ActiveSlot = esDosJugadores ? ((player2.GetActualWeapon() == Weapon2) ? 2 : 1) : 1;
+        float p2ActiveTimer = esDosJugadores
+            ? ((p2ActiveSlot == 2) ? p2Weapon2Timer : p2Weapon1Timer)
+            : enemyAI.GetWeaponTimer();
+        bool p2HasWeapon = esDosJugadores ? (p2ActiveWeap != nullptr && p2ActiveTimer > 0.0f) : enemyAI.HasWeapon();
         float p2HealthHud = esDosJugadores ? static_cast<float>(player2.GetHealth()) : enemyAI.GetHealth();
-        float p2WeaponHudTimer = esDosJugadores ? p2WeaponTimer : enemyAI.GetWeaponTimer();
 
-        Texture2D p2Slot1Icon = (esDosJugadores && player2.GetWeapon1() == &p2PlasmaPiercer) ? spearPickupIcon : swordPickupIcon;
-        Texture2D p2Slot2Icon = (esDosJugadores && player2.GetWeapon2() == &p2PlasmaPiercer) ? spearPickupIcon : swordPickupIcon;
+        Texture2D p2Slot1Icon = (esDosJugadores && player2.GetWeapon1() != nullptr && p2Weapon1Timer > 0.0f)
+            ? ((player2.GetWeapon1() == &p2PlasmaPiercer) ? spearPickupIcon : swordPickupIcon)
+            : Texture2D{};
+        Texture2D p2Slot2Icon = (esDosJugadores && player2.GetWeapon2() != nullptr && p2Weapon2Timer > 0.0f)
+            ? ((player2.GetWeapon2() == &p2PlasmaPiercer) ? spearPickupIcon : swordPickupIcon)
+            : Texture2D{};
 
         FighterHUDState leftHud{
             "PLAYER 1",
@@ -828,9 +932,9 @@ int main()
             maxEnergy,
             p1HasWeapon,
             p1ActiveSlot,
-            (player1.GetWeapon1() != nullptr && p1WeaponTimer > 0.0f) ? p1Slot1Icon : Texture2D{},
-            (player1.GetWeapon2() != nullptr && p1WeaponTimer > 0.0f) ? p1Slot2Icon : Texture2D{},
-            p1WeaponTimer};
+            p1Slot1Icon,
+            p1Slot2Icon,
+            p1ActiveTimer};
 
         FighterHUDState rightHud{
             esDosJugadores ? "PLAYER 2" : "CPU",
@@ -840,9 +944,9 @@ int main()
             maxEnergy,
             p2HasWeapon,
             p2ActiveSlot,
-            (esDosJugadores && player2.GetWeapon1() != nullptr && p2WeaponTimer > 0.0f) ? p2Slot1Icon : ((p2HasWeapon && p2ActiveSlot == 1) ? swordPickupIcon : Texture2D{}),
-            (esDosJugadores && player2.GetWeapon2() != nullptr && p2WeaponTimer > 0.0f) ? p2Slot2Icon : Texture2D{},
-            p2WeaponHudTimer};
+            esDosJugadores ? p2Slot1Icon : ((p2HasWeapon && p2ActiveSlot == 1) ? swordPickupIcon : Texture2D{}),
+            esDosJugadores ? p2Slot2Icon : Texture2D{},
+            p2ActiveTimer};
 
         HUD::Draw(screenWidth, screenHeight, leftHud, rightHud, hudFont, currentRound, maxRounds, roundTimer);
 
@@ -857,11 +961,18 @@ int main()
             const char* moveName = (currP1Move != nullptr) ? currP1Move->GetAtName().c_str() : "NONE";
             const char* weapLabel = (p1ActiveWeap == &p1PlasmaPiercer) ? "LANZA" : ((p1ActiveWeap != nullptr) ? "ESPADA" : "NO");
 
+            const char* w1Name = (player1.GetWeapon1() != nullptr) ? player1.GetWeapon1()->GetWeaponName().c_str() : "VACIO";
+            const char* w2Name = (player1.GetWeapon2() != nullptr) ? player1.GetWeapon2()->GetWeaponName().c_str() : "VACIO";
+
             DrawText(
                 TextFormat(
-                    "P1->BOT | Arma:%s (%.1fs) | Mov:%s | Atk:%d | Hits:%d %s",
+                    "P1->BOT | Arma:%s (%.1fs) | W1:%s (%.1fs) | W2:%s (%.1fs) | Mov:%s | Atk:%d | Hits:%d %s",
                     weapLabel,
-                    p1WeaponTimer,
+                    p1ActiveTimer,
+                    w1Name,
+                    p1Weapon1Timer,
+                    w2Name,
+                    p2Weapon2Timer,
                     moveName,
                     player1.GetIsAttack() ? 1 : 0,
                     p1BotHitCount,

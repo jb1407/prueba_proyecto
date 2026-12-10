@@ -101,13 +101,13 @@ void LoadAssetsToTable(AssetManager& manager)
     manager.insert("PP_Normal1(Character)", LoadAsset(Img, 23, 1, 1.0f));
 
     Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal1(PP).png");
-    manager.insert("PP_Normal1(PP)", LoadAsset(Img, 23, 1, 1.0f));
+    manager.insert("PP_Normal1(PP)", LoadAsset(Img, 23, 1, 1.25f));
 
     Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal2(Character).png");
     manager.insert("PP_Normal2(Character)", LoadAsset(Img, 17, 1, 1.0f));
 
     Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal2(PP).png");
-    manager.insert("PP_Normal2(PP)", LoadAsset(Img, 17, 1, 1.0f));
+    manager.insert("PP_Normal2(PP)", LoadAsset(Img, 17, 1, 1.25f));
 
     Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Special1(Character).png");
     manager.insert("PP_Special1(Character)", LoadAsset(Img, 16, 2, 1.0f));

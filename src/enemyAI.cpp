@@ -429,6 +429,38 @@ void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, float stunDurati
     ResetVisualOffsets();
 }
 
+void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, bool isPunchHit, float stunDuration) {
+    if (invulnTimer > 0.0f) return;
+
+    TakeDamage(amount);
+    float myCenterX = CPUPosition.x + size.x * 0.5f;
+    knockbackDirX = (attackerCenterX <= myCenterX) ? 1.0f : -1.0f;
+
+    currentAction = AIAction::IDLE;
+    comboStage = 0;
+    attackHitApplied = false;
+    attackHitbox.SetActive(false);
+    ResetVisualOffsets();
+
+    if (isPunchHit) {
+        // Puño: expulsión inmediata + invulnerabilidad sin ventana de stun para combo
+        hitStunTimer = 0.0f;
+        knockbackTimer = 0.16f;
+        invulnTimer = 2.5f;
+        blinkAccum = 0.0f;
+        drawVisible = true;
+    } else {
+        // Espada: 0.5s de stun para encadenar ataques; al terminar se aplica expulsión e invulnerabilidad
+        if (hitStunTimer <= 0.0f) {
+            hitStunTimer = stunDuration;
+        }
+        invulnTimer = 0.0f;
+        knockbackTimer = 0.0f;
+        blinkAccum = 0.0f;
+        drawVisible = true;
+    }
+}
+
 void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth, int screenHeight,
                      bool hasPickupActive, Vector2 pickupPos) {
     float dt = GetFrameTime();

@@ -158,6 +158,7 @@ public:
     void ApplyHitFrom(float attackerCenterX, float amount, float stunDuration = 1.0f);
     bool IsStunned() const { return hitStunTimer > 0.0f; }
     bool IsInvulnerable() const { return invulnTimer > 0.0f; }
+    void ApplyHitFrom(float attackerCenterX, float amount, bool isPunchHit, float stunDuration = 0.5f);
 
     const Hitbox& GetAttackHitbox() const { return attackHitbox; }
     void DrawAttackHitbox(Color color = ORANGE) const { attackHitbox.Draw(color); }

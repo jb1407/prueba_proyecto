@@ -30,6 +30,7 @@ public:
 
     MoveSetBase CharacterMoveSetDefault(AssetManager&, Vector2*);
     MoveSetWeapons NeonSwordRedMoves(AssetManager&, Vector2*, Vector2*, Vector2*);
+    MoveSetWeapons PlasmaPiercerMoves(AssetManager&, Vector2*, Vector2*, Vector2*);
 
     ~MoveSetData();
 };

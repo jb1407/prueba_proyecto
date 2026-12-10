@@ -46,6 +46,25 @@ MoveSetWeapons MoveSetData::NeonSwordRedMoves(AssetManager& AssetManager, Vector
     return MoveSetWeapons{Thrust, RotaryCut, CrimsonOrbit, NeonBurst, PiercedByLight};
 }
 
+MoveSetWeapons MoveSetData::PlasmaPiercerMoves(AssetManager& AssetManager, Vector2* V1, Vector2* V2, Vector2* V3)
+{
+    (void)V3;
+
+    Move* PP_Normal1 = new Move("PP_Normal1", AssetManager.Search("PP_Normal1(Character)"), AssetManager.Search("PP_Normal1(PP)"), nullptr, V1, V2, nullptr);
+    Move* PP_Normal2 = new Move("PP_Normal2", AssetManager.Search("PP_Normal2(Character)"), AssetManager.Search("PP_Normal2(PP)"), nullptr, V1, V2, nullptr);
+    Move* PP_Special1 = new Move("PP_Special1", AssetManager.Search("PP_Special1(Character)"), AssetManager.Search("PP_Special1(PP)"), nullptr, V1, V2, nullptr);
+
+    PP_Normal1->AddAllowedFollowUp("PP_Normal2");
+    PP_Normal2->AddAllowedFollowUp("PP_Special1");
+    PP_Special1->AddAllowedFollowUp("PP_Normal2");
+
+    AllMoves.push_back(PP_Normal1);
+    AllMoves.push_back(PP_Normal2);
+    AllMoves.push_back(PP_Special1);
+
+    return MoveSetWeapons{PP_Normal1, PP_Normal2, PP_Special1, nullptr, nullptr};
+}
+
 MoveSetData::~MoveSetData()
 {
     for (Move* movePtr : AllMoves)

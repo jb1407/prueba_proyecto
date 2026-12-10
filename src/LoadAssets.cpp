@@ -93,6 +93,27 @@ void LoadAssetsToTable(AssetManager& manager)
 
     Img = LoadImage("assets/sprites/character/Weapons/NSR/NSR_Ultimate(Cinematic).png");
     manager.insert("NSR_Ultimate(Cinematic)", LoadAsset(Img, 44, 2, 1.5f));
+
+    Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PlasmaPiercer.png");
+    manager.insert("PlasmaPiercer", LoadAsset(Img, 1, 1, 0.5f));
+
+    Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal1(Character).png");
+    manager.insert("PP_Normal1(Character)", LoadAsset(Img, 23, 1, 1.0f));
+
+    Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal1(PP).png");
+    manager.insert("PP_Normal1(PP)", LoadAsset(Img, 23, 1, 1.0f));
+
+    Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal2(Character).png");
+    manager.insert("PP_Normal2(Character)", LoadAsset(Img, 17, 1, 1.0f));
+
+    Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal2(PP).png");
+    manager.insert("PP_Normal2(PP)", LoadAsset(Img, 17, 1, 1.0f));
+
+    Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Special1(Character).png");
+    manager.insert("PP_Special1(Character)", LoadAsset(Img, 16, 2, 1.0f));
+
+    Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Special1(PP).png");
+    manager.insert("PP_Special1(PP)", LoadAsset(Img, 16, 2, 1.25f));
 }
 
 Animation LoadAsset(Image& img, int TextureFrames, int FrameSpeed, float ScaleModifier)

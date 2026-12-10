@@ -50,8 +50,11 @@ void WeaponPickup::Update(float dt, int screenWidth, int screenHeight, Vector2 a
 void WeaponPickup::Draw() const {
     if (!active) return;
 
-    DrawCircleV(position, radius, Fade(GOLD, 0.25f));
-    DrawCircleLinesV(position, radius, GOLD);
+    Color bubbleFill = (type == PickupType::SPEAR) ? Fade(SKYBLUE, 0.25f) : Fade(GOLD, 0.25f);
+    Color bubbleBorder = (type == PickupType::SPEAR) ? SKYBLUE : GOLD;
+
+    DrawCircleV(position, radius, bubbleFill);
+    DrawCircleLinesV(position, radius, bubbleBorder);
 
     if (icon.id != 0) {
         float maxDimension = radius * 1.45f;
@@ -80,4 +83,9 @@ bool WeaponPickup::TryCollect(const Rectangle& hurtboxRect) {
     }
 
     return false;
+}
+
+void WeaponPickup::SetPickupAppearance(PickupType pickupType, Texture2D pickupIcon) {
+    type = pickupType;
+    icon = pickupIcon;
 }

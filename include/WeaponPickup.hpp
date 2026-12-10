@@ -27,6 +27,7 @@ public:
     void Spawn(int screenWidth, int screenHeight, Vector2 avoidPos);
     void Update(float dt, int screenWidth, int screenHeight, Vector2 avoidPos);
     void Draw() const;
+    void SetPickupAppearance(PickupType pickupType, Texture2D pickupIcon);
 
     bool TryCollect(const Rectangle& hurtboxRect);
 

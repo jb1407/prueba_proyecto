@@ -178,41 +178,19 @@ void Combat::UpdatePlayerHurtbox()
 
 void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, const std::function<void(float, float)>& onDealDamage)
 {
+    (void)dt;
     if (P == nullptr) return;
 
     Move* currentMove = PlayerCombat.GetCurrentMove();
     Move* basePunch = P->GetMoveBase().Punch;
     int animFrame1 = PlayerCombat.GetAnimState().CurrentFrame1;
 
-    if (currentMove != basePunch && !P->GetIsAttack())
-    {
-        PunchActiveTimer = 0.0f;
-        PunchHitApplied = false;
-        PunchHitbox.SetActive(false);
-    }
-
-    if (IsKeyPressed(Controls.punch) && (currentMove == nullptr || currentMove == basePunch))
-    {
-        PunchActiveTimer = 0.14f;
-        PunchHitApplied = false;
-    }
-
-    if (PunchActiveTimer > 0.0f)
-    {
-        PunchActiveTimer -= dt;
-        if (PunchActiveTimer < 0.0f)
-            PunchActiveTimer = 0.0f;
-    }
-
-    bool punchWindowActive = false;
-    if (P->GetIsAttack() && currentMove == basePunch && basePunch != nullptr && basePunch->GetAnimation1() != nullptr)
-    {
-        punchWindowActive = (animFrame1 >= 2 && animFrame1 <= 3);
-    }
-    else
-    {
-        punchWindowActive = (PunchActiveTimer > 0.03f && PunchActiveTimer < 0.09f);
-    }
+    bool punchWindowActive = (P->GetIsAttack()
+                              && currentMove == basePunch
+                              && basePunch != nullptr
+                              && basePunch->GetAnimation1() != nullptr
+                              && animFrame1 >= 2
+                              && animFrame1 <= 3);
 
     PunchHitbox.SetActive(punchWindowActive);
     if (punchWindowActive)
@@ -238,8 +216,9 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
             PunchHitApplied = true;
         }
     }
-    else if (PunchActiveTimer == 0.0f && (!P->GetIsAttack() || currentMove != basePunch))
+    else
     {
+        PunchActiveTimer = 0.0f;
         PunchHitApplied = false;
     }
 
@@ -272,21 +251,38 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
         {
             swordDamage = 3.0f;
             swordEnergyGain = 2.0f;
-            swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 4);
 
             if (isPlasmaPiercer)
             {
+                bool firstThrustWindow  = (animFrame1 >= 5 && animFrame1 < 6);
+                bool secondThrustWindow = (animFrame1 >= 18 && animFrame1 < 19);
+
+                // Rastrea la fase para reiniciar SwordHitApplied al llegar a la segunda estocada
+                static int lastSpearThrustPhase = 0; // 0: fuera/giro, 1: 1ra estocada, 2: 2da estocada
+                int currentPhase = firstThrustWindow ? 1 : (secondThrustWindow ? 2 : 0);
+
+                if (currentPhase != lastSpearThrustPhase)
+                {
+                    if (currentPhase == 2)
+                    {
+                        SwordHitApplied = false;
+                    }
+                    lastSpearThrustPhase = currentPhase;
+                }
+
+                swordWindowActive = firstThrustWindow || secondThrustWindow;
                 swordW = 55.0f;
-                swordH = 45.0f;
+                swordH = 32.0f;
                 swordOffsetY = 120.0f;
                 swordGapX = 5.0f;
             }
             else
             {
+                swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 4);
                 // Cuadradito solo para Normal1 de la espada
                 isSwordNormal1Box = true;
-                swordW = 55.0f;
-                swordH = 45.0f;
+                swordW = 100.0f;
+                swordH = 32.0f;
             }
         }
         else if (activeMove == nsrMoves.Normal2)
@@ -378,10 +374,10 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
         {
             // Cuadradito de 55x45 para Normal1 de la espada (ajustable en X e Y por lado)
             float rightSwordShiftX  = 120.0f;   // +X mueve más a la derecha al mirar a la derecha (FlipX == false)
-            float rightSwordOffsetY = 120.0f;  // Altura en Y al mirar a la derecha
+            float rightSwordOffsetY = 120.0f;   // Altura en Y al mirar a la derecha
 
-            float leftSwordShiftX   = -120.0f;    // +X mueve más a la derecha al mirar a la izquierda (FlipX == true)
-            float leftSwordOffsetY  = 120.0f;  // Altura en Y al mirar a la izquierda
+            float leftSwordShiftX   = -120.0f;  // +X mueve más a la derecha al mirar a la izquierda (FlipX == true)
+            float leftSwordOffsetY  = 120.0f;   // Altura en Y al mirar a la izquierda
 
             sHitX = FlipX
                         ? (PosPtr->x - swordW - 5.0f + leftSwordShiftX)
@@ -447,15 +443,28 @@ void Combat::UpdateMoveBasePlayer1()
     const bool moveUp    = IsKeyDown(Controls.up);
     const bool moveDown  = IsKeyDown(Controls.down);
 
+    // Evita que P->GetIsAttack() quede colgado si ya no está ejecutando Punch ni BackWard
+    if (P->GetIsAttack() && current != base.Punch && current != base.BackWard)
+    {
+        P->SetIsAttack(false);
+        PunchActiveTimer = 0.0f;
+        PunchHitApplied = false;
+        PunchHitbox.SetActive(false);
+    }
+
     if (P->GetIsAttack() || IsBackward)
     {
         if (current == base.Punch)
         {
-            if (PlayerCombat.GetAnimState().CurrentFrame1 == base.Punch->GetAnimation1()->totalFrames - 1)
+            if (PlayerCombat.GetAnimState().CurrentFrame1 >= base.Punch->GetAnimation1()->totalFrames - 1)
             {
                 PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, true);
                 IsBackward = false;
                 P->SetIsAttack(false);
+                PunchActiveTimer = 0.0f;
+                PunchHitApplied = false;
+                PunchHitbox.SetActive(false);
+                return;
             }
 
             PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
@@ -495,11 +504,12 @@ void Combat::UpdateMoveBasePlayer1()
             PosPtr->x += vx * backwardSpeedScale;
             PosPtr->y += vy * backwardSpeedScale;
 
-            if (PlayerCombat.GetAnimState().CurrentFrame1 == base.BackWard->GetAnimation1()->totalFrames - 1)
+            if (PlayerCombat.GetAnimState().CurrentFrame1 >= base.BackWard->GetAnimation1()->totalFrames - 1)
             {
                 PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, true);
                 IsBackward = false;
                 P->SetIsAttack(false);
+                return;
             }
 
             PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);
@@ -509,16 +519,16 @@ void Combat::UpdateMoveBasePlayer1()
 
     if (IsKeyPressed(Controls.punch))
     {
-        if (current != base.Punch)
-        {
-            PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, true);
-        }
-
+        PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, true);
         PlayerCombat.SetCurrentMove(base.Punch);
         if (!PlayerCombat.ValidateMove()) return;
 
         if (moveLeft && !moveRight)      FlipX = true;
         else if (moveRight && !moveLeft) FlipX = false;
+
+        PunchActiveTimer = 0.0f;
+        PunchHitApplied = false;
+        PunchHitbox.SetActive(false);
 
         P->SetIsAttack(true);
         PlayerCombat.ExecuteMove(DepthSwapStart, DepthSwapEnd, FlipX, Rotation, false, true, false);

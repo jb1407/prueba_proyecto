@@ -59,13 +59,13 @@ void LoadAssetsToTable(AssetManager& manager)
     manager.insert("NSR_Normal1(Character)", LoadAsset(Img, 9, 1, 1.0f));
 
     Img = LoadImage("assets/sprites/character/Weapons/NSR/NSR_Normal1(Sword).png");
-    manager.insert("NSR_Normal1(Sword)", LoadAsset(Img, 9, 1, 0.15f));
+    manager.insert("NSR_Normal1(Sword)", LoadAsset(Img, 9, 1, 0.14f));
 
     Img = LoadImage("assets/sprites/character/Weapons/NSR/NSR_Normal2(Character).png");
     manager.insert("NSR_Normal2(Character)", LoadAsset(Img, 19, 1, 1.0f));
 
     Img = LoadImage("assets/sprites/character/Weapons/NSR/NSR_Normal2(Sword).png");
-    manager.insert("NSR_Normal2(Sword)", LoadAsset(Img, 19, 1, 1.75f));
+    manager.insert("NSR_Normal2(Sword)", LoadAsset(Img, 19, 1, 1.7f));
 
     Img = LoadImage("assets/sprites/character/Weapons/NSR/NSR_Special1(Character).png");
     manager.insert("NSR_Special1(Character)", LoadAsset(Img, 18, 2, 1.0f));
@@ -101,19 +101,19 @@ void LoadAssetsToTable(AssetManager& manager)
     manager.insert("PP_Normal1(Character)", LoadAsset(Img, 23, 1, 1.0f));
 
     Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal1(PP).png");
-    manager.insert("PP_Normal1(PP)", LoadAsset(Img, 23, 1, 1.25f));
+    manager.insert("PP_Normal1(PP)", LoadAsset(Img, 23, 1, 1.3f));
 
     Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal2(Character).png");
     manager.insert("PP_Normal2(Character)", LoadAsset(Img, 17, 1, 1.0f));
 
     Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Normal2(PP).png");
-    manager.insert("PP_Normal2(PP)", LoadAsset(Img, 17, 1, 1.25f));
+    manager.insert("PP_Normal2(PP)", LoadAsset(Img, 17, 1, 1.3f));
 
     Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Special1(Character).png");
     manager.insert("PP_Special1(Character)", LoadAsset(Img, 16, 2, 1.0f));
 
     Img = LoadImage("assets/sprites/character/Weapons/PlasmaPiercer/PP_Special1(PP).png");
-    manager.insert("PP_Special1(PP)", LoadAsset(Img, 16, 2, 1.25f));
+    manager.insert("PP_Special1(PP)", LoadAsset(Img, 16, 2, 1.3f));
 }
 
 Animation LoadAsset(Image& img, int TextureFrames, int FrameSpeed, float ScaleModifier)

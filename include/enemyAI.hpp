@@ -4,6 +4,8 @@
 #include <raylib.h>
 #include <functional>
 #include "CombatSystem.hpp"
+#include "PlayerAndWeapons.hpp"
+#include "WeaponPickup.hpp"
 #include "mtreenode.hpp"
 
 using namespace Designar;
@@ -50,6 +52,8 @@ private:
     Vector2 CPUPosition;
     Vector2 position;
     Vector2 lastTargetPos = { 0.0f, 0.0f };
+    Vector2 CPUOffSet1;
+    Vector2 CPUOffSet2;
     Vector2 speed;
     Vector2 size;
     Vector2 moveDir = { 0.0f, 0.0f };
@@ -61,16 +65,32 @@ private:
     AIAction currentAction = AIAction::IDLE;
     float attackRange = 70.0f;
     float alertRange = 600.0f;
+    float swordPreferredRange = 145.0f;
 
     float reactionTimer = 0.0f;
     float reactionDelay = 0.25f;
     float actionDurationTimer = 0.0f;
 
-    // Estado de arma temporal y del pickup en el campo
+    // Estado de inventario de dos ranuras, temporizadores y pickup en el campo
     bool hasWeapon = false;
     float weaponTimer = 0.0f;
+    float weapon1Timer = 0.0f;
+    float weapon2Timer = 0.0f;
+    int activeWeaponSlot = 1;
     bool hasActivePickup = false;
     Vector2 activePickupPos = { 0.0f, 0.0f };
+
+    // Sistema de movimiento y animaciones (fuente única en Weapon*)
+    MoveSetData moveSetData;
+    MoveSetBase moveSet;
+    Weapon swordWeaponObj;
+    Weapon spearWeaponObj;
+    Weapon* weapon1Ptr = nullptr;
+    Weapon* weapon2Ptr = nullptr;
+    Weapon* currentWeapon = nullptr;
+
+    CombatManager cpuCombat{ nullptr, nullptr, CombatMode::UnArmed };
+    float pickupSeekFactor = 1.0f;
 
     float hitStunTimer = 0.0f;
     float invulnTimer = 0.0f;
@@ -82,6 +102,9 @@ private:
     // Estado del combo encadenable:
     // 0 = neutro, 1 = tras Punch, 2 = tras Thrust (Normal1), 3 = tras RotaryCut (Normal2)
     int comboStage = 0;
+    int lastSpearThrustPhase = 0;
+    unsigned int aliveMagic = 0;
+    bool hasInitializedCombat = false;
 
     Hitbox attackHitbox{ 0.0f, 0.0f, 200.0f, 35.0f, false };
     bool attackHitApplied = false;
@@ -90,13 +113,6 @@ private:
     int playerAttackCounter = 0;
     Difficulty currentDifficulty = Difficulty::MEDIUM;
 
-    // Sistema de movimiento y animaciones (base + arma NeonSwordRed)
-    MoveSetData moveSetData;
-    MoveSetBase moveSet;
-    MoveSetWeapons weaponMoves{};
-    CombatManager cpuCombat{ nullptr, nullptr, CombatMode::UnArmed };
-    float pickupSeekFactor = 1.0f;
-
     int depthSwapStart = 0;
     int depthSwapEnd = 0;
     float rotation = 0.0f;
@@ -104,6 +120,8 @@ private:
 
     MTreeNode<DecisionKey>* decisionTreeRoot = nullptr;
 
+    void ApplyDifficultyStats(Difficulty diff);
+    void SyncActiveWeaponState();
     MTreeNode<DecisionKey>* BuildComboChainSubtree(MTreeNode<DecisionKey>* fallbackNeutralNode, int followUpChance, int specialChance);
     MTreeNode<DecisionKey>* BuildEasyTree();
     MTreeNode<DecisionKey>* BuildMediumTree();
@@ -112,8 +130,9 @@ private:
 
     bool IsAttackAction(AIAction action) const;
     Move* GetMoveForAction(AIAction action) const;
+    void SelectWeaponByDistance(float distanceToTarget);
     void ClampToScreen(int screenWidth, int screenHeight);
-    void ConfigureSwordVisuals(Move* mv);
+    void ConfigureWeaponVisuals(Move* mv);
     void ResetVisualOffsets();
     void RunMove(Move* targetMove, float dx, float dy);
     void FaceTarget(Vector2 targetPos);
@@ -122,6 +141,7 @@ public:
     EnemyAI(float startX, float startY, AssetManager& assets, Difficulty diff = Difficulty::MEDIUM);
     ~EnemyAI();
 
+    void ResetMatch(float startX, float startY, Difficulty diff);
     void Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth, int screenHeight,
                 bool hasPickupActive = false, Vector2 pickupPos = { 0.0f, 0.0f });
     AIAction EvaluateTree(Vector2 targetPos, bool isTargetAttacking,
@@ -142,18 +162,53 @@ public:
     bool GetFlipX() const { return flipX; }
     Move* GetCurrentMove() const { return cpuCombat.GetCurrentMove(); }
     int GetCurrentFrame1() const { return cpuCombat.GetAnimState().CurrentFrame1; }
+    Weapon* GetCurrentWeapon() const { return hasWeapon ? currentWeapon : nullptr; }
+    Weapon* GetWeapon1() const { return (weapon1Ptr != nullptr && weapon1Timer > 0.0f) ? weapon1Ptr : nullptr; }
+    Weapon* GetWeapon2() const { return (weapon2Ptr != nullptr && weapon2Timer > 0.0f) ? weapon2Ptr : nullptr; }
+    float GetWeapon1Timer() const { return weapon1Timer; }
+    float GetWeapon2Timer() const { return weapon2Timer; }
+    int GetActiveWeaponSlot() const { return activeWeaponSlot; }
+    bool HasFullInventory() const {
+        return (weapon1Ptr != nullptr && weapon1Timer > 0.0f) &&
+               (weapon2Ptr != nullptr && weapon2Timer > 0.0f);
+    }
     void DrawEnemy() const;
 
+    void EquipWeapon(PickupType pickedType, float duration = 15.0f);
     void EquipWeapon(float duration = 15.0f);
     void UnequipWeapon();
     bool HasWeapon() const { return hasWeapon; }
     float GetWeaponTimer() const { return weaponTimer; }
 
     bool IsUsingPunch() const { return cpuCombat.GetCurrentMove() == moveSet.Punch; }
-    bool IsUsingThrust() const { return cpuCombat.GetCurrentMove() == weaponMoves.Normal1; }
-    bool IsUsingRotaryCut() const { return cpuCombat.GetCurrentMove() == weaponMoves.Normal2; }
-    bool IsUsingCrimsonOrbit() const { return cpuCombat.GetCurrentMove() == weaponMoves.Special1; }
-    bool IsUsingNeonBurst() const { return cpuCombat.GetCurrentMove() == weaponMoves.Special2; }
+    bool IsUsingThrust() const {
+        Move* m = cpuCombat.GetCurrentMove();
+        if (m == nullptr) return false;
+        MoveSetWeapons s = swordWeaponObj.GetMoveSet();
+        MoveSetWeapons p = spearWeaponObj.GetMoveSet();
+        return m == s.Normal1 || m == p.Normal1;
+    }
+    bool IsUsingRotaryCut() const {
+        Move* m = cpuCombat.GetCurrentMove();
+        if (m == nullptr) return false;
+        MoveSetWeapons s = swordWeaponObj.GetMoveSet();
+        MoveSetWeapons p = spearWeaponObj.GetMoveSet();
+        return m == s.Normal2 || m == p.Normal2;
+    }
+    bool IsUsingCrimsonOrbit() const {
+        Move* m = cpuCombat.GetCurrentMove();
+        if (m == nullptr) return false;
+        MoveSetWeapons s = swordWeaponObj.GetMoveSet();
+        MoveSetWeapons p = spearWeaponObj.GetMoveSet();
+        return m == s.Special1 || m == p.Special1;
+    }
+    bool IsUsingNeonBurst() const {
+        Move* m = cpuCombat.GetCurrentMove();
+        if (m == nullptr) return false;
+        MoveSetWeapons s = swordWeaponObj.GetMoveSet();
+        MoveSetWeapons p = spearWeaponObj.GetMoveSet();
+        return m == s.Special2 || m == p.Special2;
+    }
     bool TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDamage, float& outEnergyGain);
     void ApplyHitFrom(float attackerCenterX, float amount, float stunDuration = 1.0f);
     bool IsStunned() const { return hitStunTimer > 0.0f; }

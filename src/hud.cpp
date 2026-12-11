@@ -70,12 +70,11 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
     const float slotH = 50.0f;
     const float slotGap = 8.0f;
     const float energyHeight = 10.0f;
-    const int hpSegments = 8;
 
     float baseX = alignRight ? (static_cast<float>(screenWidth) - marginX - panelWidth) : marginX;
     float y = marginY;
 
-    // 1. Etiqueta superior (PLAYER / ENEMY)
+    // 1. Etiqueta superior (PLAYER / CPU)
     Vector2 labelPos = alignRight
         ? Vector2{ baseX + panelWidth - 110.0f, y }
         : Vector2{ baseX, y };
@@ -114,32 +113,40 @@ void DrawFighterPanel(int screenWidth, const FighterHUDState& fighter, bool alig
     float finalY = y + (slotH - finalH) * 0.5f;
     float rightEdge = baseX + panelWidth;
 
+    bool w1HasIcon = (fighter.weapon1Icon.id != 0);
+    bool w2HasIcon = (fighter.weapon2Icon.id != 0);
+    bool w1Active = fighter.hasWeapon && w1HasIcon && (fighter.activeWeaponSlot == 1);
+    bool w2Active = fighter.hasWeapon && w2HasIcon && (fighter.activeWeaponSlot == 2);
+
     if (!alignRight) {
         // Izquierda: [W1] [W2]  -->  [=== Barra energía crece hacia la derecha ===]
         Rectangle w1Box{ baseX, y, slotW, slotH };
         Rectangle w2Box{ baseX + slotW + slotGap, y, slotW, slotH };
 
-        bool w1Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 1);
-        bool w2Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 2);
-
-        bool w1HasIcon = fighter.hasWeapon && (fighter.weapon1Icon.id != 0);
-        bool w2HasIcon = fighter.hasWeapon && (fighter.weapon2Icon.id != 0);
-
         DrawWeaponSlotBox(w1Box, "W1", fighter.weapon1Icon, w1HasIcon, w1Active, font);
         DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, w2HasIcon, w2Active, font);
-        } else {
+
+        float energyX = w2Box.x + slotW + slotGap + 8.0f;
+        float energyW = std::max(40.0f, rightEdge - energyX);
+        Rectangle energyBg{ energyX, finalY, energyW, finalH };
+        DrawRectangleRec(energyBg, Fade(BLACK, 0.65f));
+        DrawRectangleRec({ energyBg.x, energyBg.y, energyBg.width * ePct, energyBg.height }, energyColor);
+        DrawRectangleLinesEx(energyBg, 1.5f, isUltimateReady ? SKYBLUE : WHITE);
+    } else {
         // Derecha (simétrico): [=== Barra energía ===]  <--  [W1] [W2]
         Rectangle w2Box{ rightEdge - slotW, y, slotW, slotH };
         Rectangle w1Box{ w2Box.x - slotGap - slotW, y, slotW, slotH };
 
-        bool w1Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 1);
-        bool w2Active = fighter.hasWeapon && (fighter.activeWeaponSlot == 2);
-
-        bool w1HasIcon = fighter.hasWeapon && (fighter.weapon1Icon.id != 0);
-        bool w2HasIcon = fighter.hasWeapon && (fighter.weapon2Icon.id != 0);
-
         DrawWeaponSlotBox(w1Box, "W1", fighter.weapon1Icon, w1HasIcon, w1Active, font);
         DrawWeaponSlotBox(w2Box, "W2", fighter.weapon2Icon, w2HasIcon, w2Active, font);
+
+        float energyW = std::max(40.0f, (w1Box.x - slotGap - 8.0f) - baseX);
+        float energyX = w1Box.x - slotGap - 8.0f - energyW;
+        Rectangle energyBg{ energyX, finalY, energyW, finalH };
+        DrawRectangleRec(energyBg, Fade(BLACK, 0.65f));
+        float fillW = energyBg.width * ePct;
+        DrawRectangleRec({ energyBg.x + (energyBg.width - fillW), energyBg.y, fillW, energyBg.height }, energyColor);
+        DrawRectangleLinesEx(energyBg, 1.5f, isUltimateReady ? SKYBLUE : WHITE);
     }
 }
 

@@ -164,7 +164,7 @@ int main()
     p2Combat.SetPositionPointers(&Player2Position, &Player2OffSet1, &Player2OffSet2);
     p2Combat.SetControls(CombatControls{KEY_W, KEY_S, KEY_A, KEY_D, KEY_F, KEY_G, KEY_H});
 
-    // 3. Instancia separada para Enemigo / Bot (modo 1P vs Bot)
+    // 3. Instancia separada para Enemigo / Bot (modo 1P vs Bot), sin placement-new en reinicios
     EnemyAI enemyAI(rivalStartX, rivalStartY, assetManager, Difficulty::MEDIUM);
 
     WeaponPickup weaponPickup(PickupType::SWORD, swordPickupIcon, 44.0f, 0.5f);
@@ -273,8 +273,7 @@ int main()
         p2Combat.ForceNeutralOnHitStun();
 
         if (!esDosJugadores) {
-            enemyAI.~EnemyAI();
-            new (&enemyAI) EnemyAI(rivalStartX, rivalStartY, assetManager, MapDifficulty(selectedDifficulty));
+            enemyAI.UnequipWeapon();
         }
 
         rollRandomPickup();
@@ -649,10 +648,11 @@ int main()
             {
                 EquipPickupToPlayer(player2, &p2NeonSwordRed, &p2PlasmaPiercer, weaponPickup.GetType(), equipDuration, p2Weapon1Timer, p2Weapon2Timer);
             }
-            else if (!esDosJugadores && !enemyAI.HasWeapon() && weaponPickup.TryCollect({enemyAI.GetPosition().x, enemyAI.GetPosition().y, 115.0f, 200.0f}))
-            {
-                enemyAI.EquipWeapon(equipDuration);
-            }
+            else if (!esDosJugadores && !enemyAI.HasFullInventory() &&
+         weaponPickup.TryCollect({enemyAI.GetPosition().x, enemyAI.GetPosition().y, 115.0f, 200.0f}))
+{
+    enemyAI.EquipWeapon(weaponPickup.GetType(), equipDuration);
+}
 
             bool isP1Stunned = (p1HitStunTimer > 0.0f || p1KnockbackTimer > 0.0f);
             if (isP1Stunned) p1Combat.RenderStunnedPose();
@@ -883,7 +883,7 @@ int main()
             }
         }
 
-        if (showHitboxes)
+        /*if (showHitboxes)
         {
             p1Combat.GetPlayerHurtbox().Draw(GREEN);
             p1Combat.GetPunchHitbox().Draw(BLUE);
@@ -895,7 +895,7 @@ int main()
                 p2Combat.GetPunchHitbox().Draw(BLUE);
                 p2Combat.GetSwordHitbox().Draw(RED);
             }
-        }
+        }*/
 
         Weapon* p1ActiveWeap = GetActiveWeaponPtr(player1);
         int p1ActiveSlot = (player1.GetActualWeapon() == Weapon2) ? 2 : 1;
@@ -909,20 +909,34 @@ int main()
             ? ((player1.GetWeapon2() == &p1PlasmaPiercer) ? spearPickupIcon : swordPickupIcon)
             : Texture2D{};
 
-        Weapon* p2ActiveWeap = esDosJugadores ? GetActiveWeaponPtr(player2) : nullptr;
-        int p2ActiveSlot = esDosJugadores ? ((player2.GetActualWeapon() == Weapon2) ? 2 : 1) : 1;
+        Weapon* p2ActiveWeap = esDosJugadores ? GetActiveWeaponPtr(player2) : enemyAI.GetCurrentWeapon();
+        int p2ActiveSlot = esDosJugadores
+            ? ((player2.GetActualWeapon() == Weapon2) ? 2 : 1)
+            : enemyAI.GetActiveWeaponSlot();
         float p2ActiveTimer = esDosJugadores
             ? ((p2ActiveSlot == 2) ? p2Weapon2Timer : p2Weapon1Timer)
-            : enemyAI.GetWeaponTimer();
-        bool p2HasWeapon = esDosJugadores ? (p2ActiveWeap != nullptr && p2ActiveTimer > 0.0f) : enemyAI.HasWeapon();
+            : ((p2ActiveSlot == 2) ? enemyAI.GetWeapon2Timer() : enemyAI.GetWeapon1Timer());
+        bool p2HasWeapon = esDosJugadores
+            ? (p2ActiveWeap != nullptr && p2ActiveTimer > 0.0f)
+            : (enemyAI.HasWeapon() && p2ActiveTimer > 0.0f);
         float p2HealthHud = esDosJugadores ? static_cast<float>(player2.GetHealth()) : enemyAI.GetHealth();
 
-        Texture2D p2Slot1Icon = (esDosJugadores && player2.GetWeapon1() != nullptr && p2Weapon1Timer > 0.0f)
-            ? ((player2.GetWeapon1() == &p2PlasmaPiercer) ? spearPickupIcon : swordPickupIcon)
-            : Texture2D{};
-        Texture2D p2Slot2Icon = (esDosJugadores && player2.GetWeapon2() != nullptr && p2Weapon2Timer > 0.0f)
-            ? ((player2.GetWeapon2() == &p2PlasmaPiercer) ? spearPickupIcon : swordPickupIcon)
-            : Texture2D{};
+        auto resolveBotIcon = [&](Weapon* wPtr, float timerVal) -> Texture2D {
+            if (wPtr == nullptr || timerVal <= 0.0f) return Texture2D{};
+            return (wPtr->GetWeaponName() == "PlasmaPiercer") ? spearPickupIcon : swordPickupIcon;
+        };
+
+        Texture2D p2Slot1Icon = esDosJugadores
+            ? ((player2.GetWeapon1() != nullptr && p2Weapon1Timer > 0.0f)
+                ? ((player2.GetWeapon1() == &p2PlasmaPiercer) ? spearPickupIcon : swordPickupIcon)
+                : Texture2D{})
+            : resolveBotIcon(enemyAI.GetWeapon1(), enemyAI.GetWeapon1Timer());
+
+        Texture2D p2Slot2Icon = esDosJugadores
+            ? ((player2.GetWeapon2() != nullptr && p2Weapon2Timer > 0.0f)
+                ? ((player2.GetWeapon2() == &p2PlasmaPiercer) ? spearPickupIcon : swordPickupIcon)
+                : Texture2D{})
+            : resolveBotIcon(enemyAI.GetWeapon2(), enemyAI.GetWeapon2Timer());
 
         FighterHUDState leftHud{
             "PLAYER 1",
@@ -944,14 +958,61 @@ int main()
             maxEnergy,
             p2HasWeapon,
             p2ActiveSlot,
-            esDosJugadores ? p2Slot1Icon : ((p2HasWeapon && p2ActiveSlot == 1) ? swordPickupIcon : Texture2D{}),
-            esDosJugadores ? p2Slot2Icon : Texture2D{},
+            p2Slot1Icon,
+            p2Slot2Icon,
             p2ActiveTimer};
 
         HUD::Draw(screenWidth, screenHeight, leftHud, rightHud, hudFont, currentRound, maxRounds, roundTimer);
 
-        DrawText(esDosJugadores ? "MODO: 2P LOCAL" : TextFormat("MODO: 1P VS BOT (DIF %d)", selectedDifficulty),
-                 20, static_cast<int>(screenHeight * 0.18f), 18, YELLOW);
+        /*DrawText(esDosJugadores ? "MODO: 2P LOCAL" : TextFormat("MODO: 1P VS BOT (DIF %d)", selectedDifficulty),
+                 20, static_cast<int>(screenHeight * 0.18f), 18, YELLOW);*/
+
+        auto DrawFighterNameTag = [&](Vector2 topLeftPos, float width, const char* text, Color textColor, bool visible = true) {
+            if (!visible || text == nullptr || text[0] == '\0') return;
+
+            const float fontSize = 16.0f;
+            const float spacing = 1.5f;
+            Font fontToUse = (hudFont.texture.id != 0) ? hudFont : GetFontDefault();
+
+            Vector2 measured = MeasureTextEx(fontToUse, text, fontSize, spacing);
+            float centerX = topLeftPos.x + (width * 0.5f);
+            float x = centerX - (measured.x * 0.5f);
+            float y = topLeftPos.y - measured.y - 10.0f;
+
+            if (y < 6.0f) {
+                y = topLeftPos.y + 8.0f;
+            }
+
+            Rectangle pill{ x - 6.0f, y - 3.0f, measured.x + 12.0f, measured.y + 6.0f };
+            DrawRectangleRec(pill, Fade(BLACK, 0.55f));
+            DrawTextEx(fontToUse, text, { x, y }, fontSize, spacing, textColor);
+        };
+
+        DrawFighterNameTag(
+            PlayerPosition,
+            115.0f,
+            esDosJugadores ? "PLAYER 1" : "PLAYER",
+            SKYBLUE,
+            true
+        );
+
+        if (esDosJugadores) {
+            DrawFighterNameTag(
+                Player2Position,
+                115.0f,
+                "PLAYER 2",
+                GOLD,
+                true
+            );
+        } else {
+            DrawFighterNameTag(
+                enemyAI.GetPosition(),
+                115.0f,
+                "ENEMY",
+                ORANGE,
+                true
+            );
+        }
 
         if (!esDosJugadores)
         {

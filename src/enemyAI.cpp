@@ -3,6 +3,9 @@
 #include <cstdlib>
 
 namespace {
+constexpr bool kForceApproachOnly = false;
+constexpr unsigned int kAliveMagic = 0x5A17C0DEu;
+
 float DistanceBetween(Vector2 a, Vector2 b) {
     float dx = b.x - a.x;
     float dy = b.y - a.y;
@@ -12,10 +15,67 @@ float DistanceBetween(Vector2 a, Vector2 b) {
 bool IsWithinAttackRange(Vector2 pos, Vector2 targetPos, float atkRange) {
     return DistanceBetween(pos, targetPos) <= atkRange;
 }
+
+bool IsValidMove(Move* mv) {
+    if (mv == nullptr) return false;
+    Animation* anim1 = mv->GetAnimation1();
+    if (anim1 == nullptr || anim1->totalFrames <= 0) return false;
+    return true;
+}
 } // namespace
 
-EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty diff) {
+EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty diff)
+    : CPUPosition{ startX, startY },
+      position{ startX, startY },
+      lastTargetPos{ startX, startY },
+      CPUOffSet1{ startX, startY },
+      CPUOffSet2{ startX, startY },
+      moveSet(moveSetData.CharacterMoveSetDefault(assets, &CPUPosition)),
+      swordWeaponObj("NeonSwordRed", moveSetData.NeonSwordRedMoves(assets, &CPUPosition, &CPUOffSet1, &CPUOffSet2), 0, true),
+      spearWeaponObj("PlasmaPiercer", moveSetData.PlasmaPiercerMoves(assets, &CPUPosition, &CPUOffSet1, &CPUOffSet2), 0, true),
+      weapon1Ptr(nullptr),
+      weapon2Ptr(nullptr),
+      currentWeapon(nullptr) {
+    aliveMagic = kAliveMagic;
     size = { 115.0f, 200.0f };
+    ApplyDifficultyStats(diff);
+
+    currentAction = AIAction::IDLE;
+    comboStage = 0;
+    lastSpearThrustPhase = 0;
+    playerAttackCounter = 0;
+    reactionTimer = 0.0f;
+    actionDurationTimer = 0.0f;
+    moveDir = { 0.0f, 0.0f };
+    hasWeapon = false;
+    weaponTimer = 0.0f;
+    weapon1Timer = 0.0f;
+    weapon2Timer = 0.0f;
+    activeWeaponSlot = 1;
+    hasActivePickup = false;
+    activePickupPos = { 0.0f, 0.0f };
+
+    if (IsValidMove(moveSet.Standing)) {
+        cpuCombat.SetCurrentMove(moveSet.Standing);
+        hasInitializedCombat = true;
+    } else {
+        hasInitializedCombat = false;
+    }
+
+    decisionTreeRoot = BuildDecisionTree(currentDifficulty);
+}
+
+EnemyAI::~EnemyAI() {
+    aliveMagic = 0;
+    hasInitializedCombat = false;
+    weapon1Ptr = nullptr;
+    weapon2Ptr = nullptr;
+    currentWeapon = nullptr;
+    MTreeNode<DecisionKey>::destroy_tree(decisionTreeRoot);
+    decisionTreeRoot = nullptr;
+}
+
+void EnemyAI::ApplyDifficultyStats(Difficulty diff) {
     currentDifficulty = diff;
     health = 200.0f;
     maxHealth = 200.0f;
@@ -27,6 +87,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
             reactionDelay = 0.35f;
             attackRange = 140.0f;
             alertRange = 300.0f;
+            swordPreferredRange = 125.0f;
             damageMultiplier = 1.0f;
             pickupSeekFactor = 1.0f;
             break;
@@ -36,6 +97,7 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
             reactionDelay = 0.25f;
             attackRange = 165.0f;
             alertRange = 450.0f;
+            swordPreferredRange = 145.0f;
             damageMultiplier = 1.00f;
             pickupSeekFactor = 1.30f;
             break;
@@ -45,37 +107,94 @@ EnemyAI::EnemyAI(float startX, float startY, AssetManager& assets, Difficulty di
             reactionDelay = 0.15f;
             attackRange = 190.0f;
             alertRange = 600.0f;
+            swordPreferredRange = 165.0f;
             damageMultiplier = 1.0f;
             pickupSeekFactor = 1.75f;
             break;
     }
+}
+
+void EnemyAI::ResetMatch(float startX, float startY, Difficulty diff) {
+    if (aliveMagic != kAliveMagic) return;
+
+    CPUPosition = { startX, startY };
+    position = CPUPosition;
+    lastTargetPos = CPUPosition;
+    CPUOffSet1 = CPUPosition;
+    CPUOffSet2 = CPUPosition;
+    moveDir = { 0.0f, 0.0f };
+
+    ApplyDifficultyStats(diff);
 
     currentAction = AIAction::IDLE;
-    comboStage = 0;
-    playerAttackCounter = 0;
     reactionTimer = 0.0f;
     actionDurationTimer = 0.0f;
-    moveDir = { 0.0f, 0.0f };
+
     hasWeapon = false;
     weaponTimer = 0.0f;
+    weapon1Timer = 0.0f;
+    weapon2Timer = 0.0f;
+    activeWeaponSlot = 1;
+    weapon1Ptr = nullptr;
+    weapon2Ptr = nullptr;
+    currentWeapon = nullptr;
     hasActivePickup = false;
     activePickupPos = { 0.0f, 0.0f };
 
-    CPUPosition = { startX, startY };
-    CPUOffSet1 = CPUPosition;
-    CPUOffSet2 = CPUPosition;
-    position = CPUPosition;
-    lastTargetPos = CPUPosition;
+    hitStunTimer = 0.0f;
+    invulnTimer = 0.0f;
+    blinkAccum = 0.0f;
+    drawVisible = true;
+    knockbackDirX = 0.0f;
+    knockbackTimer = 0.0f;
 
-    moveSet = moveSetData.CharacterMoveSetDefault(assets, &CPUPosition);
-    weaponMoves = moveSetData.NeonSwordRedMoves(assets, &CPUPosition, &CPUOffSet1, &CPUOffSet2);
-    cpuCombat.SetCurrentMove(moveSet.Standing);
+    comboStage = 0;
+    lastSpearThrustPhase = 0;
+    attackHitApplied = false;
+    lastAttackAction = AIAction::IDLE;
+    attackHitbox.SetActive(false);
+    playerAttackCounter = 0;
 
-    decisionTreeRoot = BuildDecisionTree(currentDifficulty);
+    depthSwapStart = 0;
+    depthSwapEnd = 0;
+    rotation = 0.0f;
+    flipX = false;
+
+    if (IsValidMove(moveSet.Standing)) {
+        cpuCombat.SetCurrentMove(moveSet.Standing);
+        cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, true);
+        hasInitializedCombat = true;
+    }
 }
 
-EnemyAI::~EnemyAI() {
-    MTreeNode<DecisionKey>::destroy_tree(decisionTreeRoot);
+void EnemyAI::SyncActiveWeaponState() {
+    if (activeWeaponSlot == 2 && weapon2Ptr != nullptr && weapon2Timer > 0.0f) {
+        currentWeapon = weapon2Ptr;
+        hasWeapon = true;
+        weaponTimer = weapon2Timer;
+        return;
+    }
+
+    if (weapon1Ptr != nullptr && weapon1Timer > 0.0f) {
+        activeWeaponSlot = 1;
+        currentWeapon = weapon1Ptr;
+        hasWeapon = true;
+        weaponTimer = weapon1Timer;
+        return;
+    }
+
+    if (weapon2Ptr != nullptr && weapon2Timer > 0.0f) {
+        activeWeaponSlot = 2;
+        currentWeapon = weapon2Ptr;
+        hasWeapon = true;
+        weaponTimer = weapon2Timer;
+        return;
+    }
+
+    activeWeaponSlot = 1;
+    currentWeapon = nullptr;
+    hasWeapon = false;
+    weaponTimer = 0.0f;
 }
 
 bool EnemyAI::IsAttackAction(AIAction action) const {
@@ -87,13 +206,70 @@ bool EnemyAI::IsAttackAction(AIAction action) const {
 }
 
 Move* EnemyAI::GetMoveForAction(AIAction action) const {
+    if (action == AIAction::ATTACK_PUNCH) {
+        return IsValidMove(moveSet.Punch) ? moveSet.Punch : nullptr;
+    }
+    if (!hasWeapon || currentWeapon == nullptr) {
+        return nullptr;
+    }
+
+    MoveSetWeapons activeSet = currentWeapon->GetMoveSet();
+    Move* candidate = nullptr;
     switch (action) {
-        case AIAction::ATTACK_PUNCH: return moveSet.Punch;
-        case AIAction::ATTACK_LIGHT: return weaponMoves.Normal1;
-        case AIAction::ATTACK_HEAVY: return weaponMoves.Normal2;
-        case AIAction::SPECIAL_1:    return weaponMoves.Special1;
-        case AIAction::SPECIAL_2:    return weaponMoves.Special2;
-        default:                     return nullptr;
+        case AIAction::ATTACK_LIGHT: candidate = activeSet.Normal1;  break;
+        case AIAction::ATTACK_HEAVY: candidate = activeSet.Normal2;  break;
+        case AIAction::SPECIAL_1:    candidate = activeSet.Special1; break;
+        case AIAction::SPECIAL_2:    candidate = activeSet.Special2; break;
+        default:                     candidate = nullptr;            break;
+    }
+    return IsValidMove(candidate) ? candidate : nullptr;
+}
+
+void EnemyAI::SelectWeaponByDistance(float distanceToTarget) {
+    SyncActiveWeaponState();
+    if (!hasWeapon) {
+        currentWeapon = nullptr;
+        return;
+    }
+
+    const bool w1Valid = (weapon1Ptr != nullptr && weapon1Timer > 0.0f && IsValidMove(weapon1Ptr->GetMoveSet().Normal1));
+    const bool w2Valid = (weapon2Ptr != nullptr && weapon2Timer > 0.0f && IsValidMove(weapon2Ptr->GetMoveSet().Normal1));
+
+    if (w1Valid && w2Valid) {
+        const bool w1IsSpear = (weapon1Ptr == &spearWeaponObj);
+        const bool w2IsSpear = (weapon2Ptr == &spearWeaponObj);
+
+        if (w1IsSpear != w2IsSpear) {
+            Weapon* spearSlotPtr = w1IsSpear ? weapon1Ptr : weapon2Ptr;
+            Weapon* swordSlotPtr = w1IsSpear ? weapon2Ptr : weapon1Ptr;
+            Weapon* chosen = (distanceToTarget > swordPreferredRange) ? spearSlotPtr : swordSlotPtr;
+
+            if (chosen == weapon2Ptr) {
+                activeWeaponSlot = 2;
+                currentWeapon = weapon2Ptr;
+                weaponTimer = weapon2Timer;
+            } else {
+                activeWeaponSlot = 1;
+                currentWeapon = weapon1Ptr;
+                weaponTimer = weapon1Timer;
+            }
+            return;
+        }
+    }
+
+    if (activeWeaponSlot == 2 && w2Valid) {
+        currentWeapon = weapon2Ptr;
+        weaponTimer = weapon2Timer;
+    } else if (w1Valid) {
+        activeWeaponSlot = 1;
+        currentWeapon = weapon1Ptr;
+        weaponTimer = weapon1Timer;
+    } else if (w2Valid) {
+        activeWeaponSlot = 2;
+        currentWeapon = weapon2Ptr;
+        weaponTimer = weapon2Timer;
+    } else {
+        currentWeapon = nullptr;
     }
 }
 
@@ -244,7 +420,7 @@ MTreeNode<DecisionKey>* EnemyAI::BuildMediumTree() {
     nodeStarterAttack->append_child(leafStartPunch);
     leafStartPunch->add_right_sibling(leafStartThrust);
 
-    // A corta distancia: 20% retrocede para dar aire, 80% inicia ataque
+    // A corta distancia: 40% retrocede para dar aire, 60% inicia ataque
     auto* nodeCloseMix = new MTreeNode<DecisionKey>(DecisionKey(
         [](Vector2, Vector2, bool, int, int) {
             return (std::rand() % 100) < 40;
@@ -281,7 +457,7 @@ MTreeNode<DecisionKey>* EnemyAI::BuildMediumTree() {
     nodeCheckPressure->append_child(leafRetreatPressure);
     leafRetreatPressure->add_right_sibling(nodeCloseRange);
 
-    // En MEDIUM: 60% encadena a RotaryCut, 45% remata con especial
+    // En MEDIUM: 65% encadena a RotaryCut, 50% remata con especial
     return BuildComboChainSubtree(nodeCheckPressure, 65, 50);
 }
 
@@ -350,12 +526,16 @@ MTreeNode<DecisionKey>* EnemyAI::BuildHardTree() {
     nodeCheckBlock->append_child(leafBlock);
     leafBlock->add_right_sibling(nodeCheckRetreat);
 
-    // En HARD: 75% encadena a RotaryCut, 65% remata con CrimsonOrbit / NeonBurst
+    // En HARD: 80% encadena a RotaryCut, 65% remata con CrimsonOrbit / NeonBurst
     return BuildComboChainSubtree(nodeCheckBlock, 80, 65);
 }
 
 AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking,
                                bool hasPickupActive, Vector2 pickupPos) {
+    if (aliveMagic != kAliveMagic) {
+        return AIAction::IDLE;
+    }
+
     hasActivePickup = hasPickupActive;
     activePickupPos = pickupPos;
 
@@ -372,13 +552,18 @@ AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking,
         CPUPosition.y + size.y * 0.5f
     };
 
-    // Si está desarmado y el pickup está activo, evalúa si está más cerca del arma que del jugador
-    if (!hasWeapon && hasActivePickup && comboStage == 0) {
+    // Si tiene al menos una ranura libre y hay pickup activo, evalúa si conviene ir a buscarlo
+    if (!HasFullInventory() && hasActivePickup && comboStage == 0) {
         float distToPickup = DistanceBetween(currentPos, activePickupPos);
         float distToPlayer = DistanceBetween(currentPos, targetPos);
-        if (distToPickup <= distToPlayer * pickupSeekFactor) {
+        float seekFactor = hasWeapon ? (pickupSeekFactor * 0.65f) : pickupSeekFactor;
+        if (distToPickup <= distToPlayer * seekFactor) {
             return AIAction::SEEK_PICKUP;
         }
+    }
+
+    if (kForceApproachOnly) {
+        return IsValidMove(moveSet.Walk) ? AIAction::APPROACH : AIAction::IDLE;
     }
 
     if (decisionTreeRoot == nullptr) {
@@ -412,7 +597,7 @@ AIAction EnemyAI::EvaluateTree(Vector2 targetPos, bool isTargetAttacking,
 }
 
 void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, float stunDuration) {
-    if (invulnTimer > 0.0f) return;
+    if (aliveMagic != kAliveMagic || invulnTimer > 0.0f) return;
 
     TakeDamage(amount);
     float myCenterX = CPUPosition.x + size.x * 0.5f;
@@ -424,13 +609,14 @@ void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, float stunDurati
     drawVisible = true;
     currentAction = AIAction::IDLE;
     comboStage = 0;
+    lastSpearThrustPhase = 0;
     attackHitApplied = false;
     attackHitbox.SetActive(false);
     ResetVisualOffsets();
 }
 
 void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, bool isPunchHit, float stunDuration) {
-    if (invulnTimer > 0.0f) return;
+    if (aliveMagic != kAliveMagic || invulnTimer > 0.0f) return;
 
     TakeDamage(amount);
     float myCenterX = CPUPosition.x + size.x * 0.5f;
@@ -438,19 +624,18 @@ void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, bool isPunchHit,
 
     currentAction = AIAction::IDLE;
     comboStage = 0;
+    lastSpearThrustPhase = 0;
     attackHitApplied = false;
     attackHitbox.SetActive(false);
     ResetVisualOffsets();
 
     if (isPunchHit) {
-        // Puño: expulsión inmediata + invulnerabilidad sin ventana de stun para combo
         hitStunTimer = 0.0f;
         knockbackTimer = 0.16f;
         invulnTimer = 2.5f;
         blinkAccum = 0.0f;
         drawVisible = true;
     } else {
-        // Espada: 0.5s de stun para encadenar ataques; al terminar se aplica expulsión e invulnerabilidad
         if (hitStunTimer <= 0.0f) {
             hitStunTimer = stunDuration;
         }
@@ -463,19 +648,38 @@ void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, bool isPunchHit,
 
 void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth, int screenHeight,
                      bool hasPickupActive, Vector2 pickupPos) {
+    if (aliveMagic != kAliveMagic || !hasInitializedCombat) {
+        return;
+    }
+
     float dt = GetFrameTime();
     lastTargetPos = targetPos;
     hasActivePickup = hasPickupActive;
     activePickupPos = pickupPos;
 
-    if (hasWeapon) {
-        weaponTimer -= dt;
-        if (weaponTimer <= 0.0f) {
-            UnequipWeapon();
+    bool slotExpired = false;
+    if (weapon1Ptr != nullptr && weapon1Timer > 0.0f) {
+        weapon1Timer -= dt;
+        if (weapon1Timer <= 0.0f) {
+            weapon1Timer = 0.0f;
+            weapon1Ptr = nullptr;
+            slotExpired = true;
+        }
+    }
+    if (weapon2Ptr != nullptr && weapon2Timer > 0.0f) {
+        weapon2Timer -= dt;
+        if (weapon2Timer <= 0.0f) {
+            weapon2Timer = 0.0f;
+            weapon2Ptr = nullptr;
+            slotExpired = true;
         }
     }
 
-    // Invulnerabilidad (corre después de salir del stun)
+    SyncActiveWeaponState();
+    if (!hasWeapon && slotExpired) {
+        UnequipWeapon();
+    }
+
     if (invulnTimer > 0.0f) {
         invulnTimer -= dt;
         if (invulnTimer < 0.0f) invulnTimer = 0.0f;
@@ -489,14 +693,13 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
         drawVisible = true;
     }
 
-    // 1. Stun (1.0s): se queda quieto recibiendo el combo sin invulnerabilidad
     if (hitStunTimer > 0.0f) {
         hitStunTimer -= dt;
         drawVisible = true;
         if (hitStunTimer <= 0.0f) {
             hitStunTimer = 0.0f;
-            knockbackTimer = 0.16f; // Sale expulsado al terminar el segundo de stun
-            invulnTimer = 2.5f;     // Comienza la invulnerabilidad tras la expulsión
+            knockbackTimer = 0.16f;
+            invulnTimer = 2.5f;
             blinkAccum = 0.0f;
             drawVisible = false;
         } else {
@@ -507,7 +710,6 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
         }
     }
 
-    // 2. Expulsión horizontal al terminar el stun
     if (knockbackTimer > 0.0f) {
         knockbackTimer -= dt;
         if (knockbackTimer < 0.0f) knockbackTimer = 0.0f;
@@ -525,15 +727,26 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
         actionDurationTimer -= dt;
     }
 
-    // Comprobar si el ataque actual ya alcanzó su ventana de cancelación/cierre (>= 70% de frames)
+    if (currentAction == AIAction::SEEK_PICKUP && !hasActivePickup) {
+        currentAction = AIAction::IDLE;
+        actionDurationTimer = 0.0f;
+    }
+
+    const bool isSpearEquipped = hasWeapon && currentWeapon != nullptr &&
+                                 ((currentWeapon == &spearWeaponObj) || (currentWeapon->GetWeaponName() == "PlasmaPiercer"));
+
     bool readyToChainOrFinishAttack = false;
     if (IsAttackAction(currentAction)) {
         Move* activeMove = GetMoveForAction(currentAction);
-        if (activeMove != nullptr && activeMove->GetAnimation1() != nullptr) {
+        if (IsValidMove(activeMove)) {
             int totalFrames = activeMove->GetAnimation1()->totalFrames;
             int currentFrame = cpuCombat.GetAnimState().CurrentFrame1;
-            int cancelFrame = (totalFrames * 70) / 100;
-            if (currentFrame >= cancelFrame) {
+            int cancelPercent = isSpearEquipped ? 95 : 75;
+            int cancelFrame = (totalFrames * cancelPercent) / 100;
+            bool reachedEnd = (currentFrame >= totalFrames - 1);
+            bool pastCancel = (currentFrame >= cancelFrame) && (!isSpearEquipped || actionDurationTimer <= 0.0f);
+
+            if (reachedEnd || pastCancel) {
                 readyToChainOrFinishAttack = true;
             }
         } else {
@@ -544,23 +757,28 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
     bool canDecideNeutral = (!IsAttackAction(currentAction) && reactionTimer >= reactionDelay && actionDurationTimer <= 0.0f);
 
     if (readyToChainOrFinishAttack || canDecideNeutral) {
+        Vector2 enemyCenter = {
+            CPUPosition.x + size.x * 0.5f,
+            CPUPosition.y + size.y * 0.5f
+        };
+
+        // Solo permitir cambiar de arma cuando NO esté ejecutando un ataque
+        if (hasWeapon && comboStage == 0 && !IsAttackAction(currentAction)) {
+            SelectWeaponByDistance(DistanceBetween(enemyCenter, targetPos));
+        }
+
         AIAction nextAction = EvaluateTree(targetPos, isTargetAttacking, hasActivePickup, activePickupPos);
-        bool isSwordAction = (nextAction == AIAction::ATTACK_LIGHT ||
-                              nextAction == AIAction::ATTACK_HEAVY ||
-                              nextAction == AIAction::SPECIAL_1 ||
-                              nextAction == AIAction::SPECIAL_2);
-        if (!hasWeapon && isSwordAction) {
-            nextAction = IsWithinAttackRange(
-                             { CPUPosition.x + size.x * 0.5f, CPUPosition.y + size.y * 0.5f },
-                             targetPos,
-                             attackRange)
+        bool isWeaponAction = (nextAction == AIAction::ATTACK_LIGHT ||
+                               nextAction == AIAction::ATTACK_HEAVY ||
+                               nextAction == AIAction::SPECIAL_1 ||
+                               nextAction == AIAction::SPECIAL_2);
+        if (!hasWeapon && isWeaponAction) {
+            nextAction = (IsWithinAttackRange(enemyCenter, targetPos, attackRange) && IsValidMove(moveSet.Punch))
                              ? AIAction::ATTACK_PUNCH
                              : AIAction::IDLE;
             comboStage = 0;
         }
 
-        // Si venimos de un ataque que NO conectó, no permitimos encadenar otro ataque,
-        // excepto rematar con un especial tras ATTACK_HEAVY (RotaryCut)
         bool isSpecialFinisherFromHeavy = (currentAction == AIAction::ATTACK_HEAVY) &&
                                           (nextAction == AIAction::SPECIAL_1 || nextAction == AIAction::SPECIAL_2);
         if (IsAttackAction(currentAction) && IsAttackAction(nextAction) && !attackHitApplied && !isSpecialFinisherFromHeavy) {
@@ -568,7 +786,6 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
             comboStage = 0;
         }
 
-        // Validar encadenamiento usando CanChainInto cuando venimos de un golpe de espada
         Move* prevMove = GetMoveForAction(currentAction);
         Move* nextMove = GetMoveForAction(nextAction);
         if (comboStage >= 2 && prevMove != nullptr && nextMove != nullptr) {
@@ -578,36 +795,48 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
             }
         }
 
+        if (isWeaponAction && GetMoveForAction(nextAction) == nullptr) {
+            nextAction = AIAction::IDLE;
+            comboStage = 0;
+        }
+
         currentAction = nextAction;
         reactionTimer = 0.0f;
 
         if (currentAction == AIAction::SEEK_PICKUP) {
             comboStage = 0;
+            lastSpearThrustPhase = 0;
             attackHitApplied = false;
         } else if (currentAction == AIAction::ATTACK_PUNCH) {
             comboStage = 1;
+            lastSpearThrustPhase = 0;
             actionDurationTimer = 0.25f;
         } else if (currentAction == AIAction::ATTACK_LIGHT) {
             comboStage = 2;
-            actionDurationTimer = 0.25f;
+            lastSpearThrustPhase = 0;
+            actionDurationTimer = isSpearEquipped ? 0.55f : 0.25f;
         } else if (currentAction == AIAction::ATTACK_HEAVY) {
             comboStage = 3;
-            actionDurationTimer = 0.35f;
+            lastSpearThrustPhase = 0;
+            actionDurationTimer = isSpearEquipped ? 0.65f : 0.35f;
         } else if (currentAction == AIAction::SPECIAL_1 || currentAction == AIAction::SPECIAL_2) {
-            // El especial cierra la cadena tras ejecutarse
             comboStage = 0;
-            actionDurationTimer = 0.55f;
+            lastSpearThrustPhase = 0;
+            actionDurationTimer = isSpearEquipped ? 0.85f : 0.55f;
         } else if (currentAction == AIAction::RETREAT || currentAction == AIAction::BLOCK) {
             comboStage = 0;
+            lastSpearThrustPhase = 0;
             attackHitApplied = false;
             currentAction = AIAction::RETREAT;
             actionDurationTimer = 0.35f;
         } else if (currentAction == AIAction::DASH_FORWARD) {
             comboStage = 0;
+            lastSpearThrustPhase = 0;
             attackHitApplied = false;
             actionDurationTimer = 0.35f;
         } else {
             comboStage = 0;
+            lastSpearThrustPhase = 0;
             attackHitApplied = false;
         }
     }
@@ -618,6 +847,7 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
                        currentAction == AIAction::SPECIAL_2)) {
         currentAction = AIAction::IDLE;
         comboStage = 0;
+        lastSpearThrustPhase = 0;
         attackHitApplied = false;
         attackHitbox.SetActive(false);
         ResetVisualOffsets();
@@ -642,29 +872,53 @@ void EnemyAI::ResetVisualOffsets() {
     CPUOffSet2 = CPUPosition;
 }
 
-void EnemyAI::ConfigureSwordVisuals(Move* mv) {
+void EnemyAI::ConfigureWeaponVisuals(Move* mv) {
     float dirSign = flipX ? -1.0f : 1.0f;
     ResetVisualOffsets();
+
+    if (!hasWeapon || currentWeapon == nullptr || mv == nullptr) {
+        return;
+    }
 
     auto applyLayerOffset = [&](Vector2& layerPos, float baseX, float baseY, float flipXOff, float flipYOff) {
         layerPos.x = CPUPosition.x + (baseX * dirSign) + (flipX ? flipXOff : 0.0f);
         layerPos.y = CPUPosition.y + baseY + (flipX ? flipYOff : 0.0f);
     };
 
-    if (mv == weaponMoves.Normal1) { // --- THRUST ---
+    MoveSetWeapons activeSet = currentWeapon->GetMoveSet();
+    const bool isSpear = (currentWeapon == &spearWeaponObj) || (currentWeapon->GetWeaponName() == "PlasmaPiercer");
+
+    if (isSpear) {
+        if (mv == activeSet.Normal1) {
+            depthSwapStart = 0;
+            depthSwapEnd = 999;
+            applyLayerOffset(CPUOffSet1, 0.0f, 0.0f, -100.0f, 0.0f);
+        } else if (mv == activeSet.Normal2) {
+            depthSwapStart = 0;
+            depthSwapEnd = 999;
+            applyLayerOffset(CPUOffSet1, 0.0f, 0.0f, -50.0f, 0.0f);
+        } else if (mv == activeSet.Special1) {
+            depthSwapStart = 0;
+            depthSwapEnd = 999;
+            applyLayerOffset(CPUOffSet1, 0.0f, 0.0f, -50.0f, 0.0f);
+        }
+        return;
+    }
+
+    if (mv == activeSet.Normal1) {
         depthSwapStart = 0;
         depthSwapEnd = 0;
         applyLayerOffset(CPUOffSet1, 5.0f, 125.0f, -115.0f, 0.0f);
-    } else if (mv == weaponMoves.Normal2) { // --- ROTARY CUT ---
+    } else if (mv == activeSet.Normal2) {
         depthSwapStart = 5;
         depthSwapEnd = 12;
         applyLayerOffset(CPUOffSet1, -160.0f, -90.0f, -250.0f, 20.0f);
-    } else if (mv == weaponMoves.Special1) { // --- CRIMSON ORBIT ---
+    } else if (mv == activeSet.Special1) {
         depthSwapStart = 4;
         depthSwapEnd = 14;
         applyLayerOffset(CPUOffSet1, -110.0f, -60.0f, -140.0f, 0.0f);
         applyLayerOffset(CPUOffSet2, -130.0f, -55.0f, -150.0f, 0.0f);
-    } else if (mv == weaponMoves.Special2) { // --- NEON BURST ---
+    } else if (mv == activeSet.Special2) {
         depthSwapStart = 0;
         depthSwapEnd = 0;
         applyLayerOffset(CPUOffSet1, 0.0f, 0.0f, 0.0f, 0.0f);
@@ -679,16 +933,23 @@ void EnemyAI::FaceTarget(Vector2 targetPos) {
 }
 
 void EnemyAI::UpdateAttackHitbox(Vector2 targetCenter) {
+    if (aliveMagic != kAliveMagic || !hasInitializedCombat) {
+        attackHitbox.SetActive(false);
+        return;
+    }
+
     bool isAttacking = IsAttackAction(currentAction);
 
     if (isAttacking && currentAction != lastAttackAction) {
         attackHitApplied = false;
+        lastSpearThrustPhase = 0;
     }
     lastAttackAction = isAttacking ? currentAction : AIAction::IDLE;
 
     if (!isAttacking) {
         attackHitbox.SetActive(false);
         attackHitApplied = false;
+        lastSpearThrustPhase = 0;
         return;
     }
 
@@ -700,12 +961,32 @@ void EnemyAI::UpdateAttackHitbox(Vector2 targetCenter) {
     bool centerOnEnemy = false;
     bool windowActive = false;
 
+    const bool isSpear = hasWeapon && currentWeapon != nullptr &&
+                         ((currentWeapon == &spearWeaponObj) || (currentWeapon->GetWeaponName() == "PlasmaPiercer"));
+
     if (IsUsingPunch()) {
         w = 55.0f;
         h = 45.0f;
         offsetY = 100.0f;
         gapX = 5.0f;
         windowActive = (frame >= 2 && frame <= 3);
+    } else if (isSpear && IsUsingThrust()) {
+        bool firstThrustWindow  = (frame >= 5 && frame <= 6);
+        bool secondThrustWindow = (frame >= 18 && frame <= 19);
+        int currentPhase = firstThrustWindow ? 1 : (secondThrustWindow ? 2 : 0);
+
+        if (currentPhase != lastSpearThrustPhase) {
+            if (currentPhase == 2) {
+                attackHitApplied = false;
+            }
+            lastSpearThrustPhase = currentPhase;
+        }
+
+        w = 115.0f;
+        h = 32.0f;
+        offsetY = 120.0f;
+        gapX = 35.0f;
+        windowActive = firstThrustWindow || secondThrustWindow;
     } else if (IsUsingThrust()) {
         w = 200.0f;
         h = 35.0f;
@@ -763,7 +1044,7 @@ void EnemyAI::UpdateAttackHitbox(Vector2 targetCenter) {
 }
 
 bool EnemyAI::TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDamage, float& outEnergyGain) {
-    if (!attackHitbox.IsActive() || attackHitApplied) {
+    if (aliveMagic != kAliveMagic || !attackHitbox.IsActive() || attackHitApplied) {
         return false;
     }
 
@@ -792,18 +1073,26 @@ bool EnemyAI::TryApplyAttackHit(const Rectangle& playerHurtboxRect, int& outDama
 }
 
 void EnemyAI::RunMove(Move* targetMove, float dx, float dy) {
-    if (targetMove == nullptr) return;
+    if (aliveMagic != kAliveMagic || !hasInitializedCombat) return;
+    if (!IsValidMove(targetMove)) {
+        currentAction = AIAction::IDLE;
+        comboStage = 0;
+        ResetVisualOffsets();
+        return;
+    }
 
     Move* current = cpuCombat.GetCurrentMove();
     Animation* anim1 = targetMove->GetAnimation1();
-    if (anim1 == nullptr) return;
 
-    bool isSwordMove = (targetMove == weaponMoves.Normal1 ||
-                        targetMove == weaponMoves.Normal2 ||
-                        targetMove == weaponMoves.Special1 ||
-                        targetMove == weaponMoves.Special2);
-    if (isSwordMove) {
-        ConfigureSwordVisuals(targetMove);
+    bool isWeaponMove = (targetMove != moveSet.Standing &&
+                         targetMove != moveSet.Walk &&
+                         targetMove != moveSet.WalkUP &&
+                         targetMove != moveSet.WalkDown &&
+                         targetMove != moveSet.Punch &&
+                         targetMove != moveSet.BackWard);
+
+    if (isWeaponMove) {
+        ConfigureWeaponVisuals(targetMove);
     } else {
         ResetVisualOffsets();
     }
@@ -813,16 +1102,28 @@ void EnemyAI::RunMove(Move* targetMove, float dx, float dy) {
         cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, true);
     }
 
-    if (!cpuCombat.ValidateMove()) return;
+    if (!cpuCombat.ValidateMove()) {
+        currentAction = AIAction::IDLE;
+        comboStage = 0;
+        lastSpearThrustPhase = 0;
+        attackHitApplied = false;
+        attackHitbox.SetActive(false);
+        ResetVisualOffsets();
+        if (IsValidMove(moveSet.Standing) && cpuCombat.GetCurrentMove() != moveSet.Standing) {
+            cpuCombat.SetCurrentMove(moveSet.Standing);
+            cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, true);
+        }
+        return;
+    }
 
-    bool finishedAnim = (cpuCombat.GetAnimState().CurrentFrame1 == anim1->totalFrames - 1);
+    bool finishedAnim = (cpuCombat.GetAnimState().CurrentFrame1 >= anim1->totalFrames - 1);
 
     CPUPosition.x += dx;
     CPUPosition.y += dy;
     position = CPUPosition;
 
-    if (isSwordMove) {
-        ConfigureSwordVisuals(targetMove);
+    if (isWeaponMove) {
+        ConfigureWeaponVisuals(targetMove);
     } else {
         ResetVisualOffsets();
     }
@@ -832,13 +1133,18 @@ void EnemyAI::RunMove(Move* targetMove, float dx, float dy) {
     if (finishedAnim) {
         attackHitbox.SetActive(false);
         attackHitApplied = false;
+        lastSpearThrustPhase = 0;
         cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, true);
         ResetVisualOffsets();
+        if (IsAttackAction(currentAction) && comboStage == 0) {
+            currentAction = AIAction::IDLE;
+        }
     }
 }
 
 void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int screenWidth, int screenHeight) {
     (void)dt;
+    if (aliveMagic != kAliveMagic || !hasInitializedCombat) return;
 
     Vector2 enemyCenter = {
         CPUPosition.x + size.x * 0.5f,
@@ -850,7 +1156,7 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
 
     switch (action) {
         case AIAction::SEEK_PICKUP: {
-            if (!hasWeapon && hasActivePickup) {
+            if (!HasFullInventory() && hasActivePickup) {
                 float pDx = activePickupPos.x - enemyCenter.x;
                 float pDy = activePickupPos.y - enemyCenter.y;
                 float pDist = std::sqrt(pDx * pDx + pDy * pDy);
@@ -947,11 +1253,8 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
         case AIAction::ATTACK_LIGHT: {
             moveDir = { 0.0f, 0.0f };
             FaceTarget(targetPos);
-            if (!hasWeapon) {
-                RunMove(moveSet.Standing, 0.0f, 0.0f);
-            } else {
-                RunMove(weaponMoves.Normal1, 0.0f, 0.0f);
-            }
+            Move* mv = GetMoveForAction(AIAction::ATTACK_LIGHT);
+            RunMove((mv != nullptr) ? mv : moveSet.Standing, 0.0f, 0.0f);
             ClampToScreen(screenWidth, screenHeight);
             break;
         }
@@ -959,11 +1262,8 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
         case AIAction::ATTACK_HEAVY: {
             moveDir = { 0.0f, 0.0f };
             FaceTarget(targetPos);
-            if (!hasWeapon) {
-                RunMove(moveSet.Standing, 0.0f, 0.0f);
-            } else {
-                RunMove(weaponMoves.Normal2, 0.0f, 0.0f);
-            }
+            Move* mv = GetMoveForAction(AIAction::ATTACK_HEAVY);
+            RunMove((mv != nullptr) ? mv : moveSet.Standing, 0.0f, 0.0f);
             ClampToScreen(screenWidth, screenHeight);
             break;
         }
@@ -971,11 +1271,8 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
         case AIAction::SPECIAL_1: {
             moveDir = { 0.0f, 0.0f };
             FaceTarget(targetPos);
-            if (!hasWeapon) {
-                RunMove(moveSet.Standing, 0.0f, 0.0f);
-            } else {
-                RunMove(weaponMoves.Special1, 0.0f, 0.0f);
-            }
+            Move* mv = GetMoveForAction(AIAction::SPECIAL_1);
+            RunMove((mv != nullptr) ? mv : moveSet.Standing, 0.0f, 0.0f);
             ClampToScreen(screenWidth, screenHeight);
             break;
         }
@@ -983,11 +1280,8 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
         case AIAction::SPECIAL_2: {
             moveDir = { 0.0f, 0.0f };
             FaceTarget(targetPos);
-            if (!hasWeapon) {
-                RunMove(moveSet.Standing, 0.0f, 0.0f);
-            } else {
-                RunMove(weaponMoves.Special2, 0.0f, 0.0f);
-            }
+            Move* mv = GetMoveForAction(AIAction::SPECIAL_2);
+            RunMove((mv != nullptr) ? mv : moveSet.Standing, 0.0f, 0.0f);
             ClampToScreen(screenWidth, screenHeight);
             break;
         }
@@ -1004,21 +1298,83 @@ void EnemyAI::ExecuteAction(AIAction action, Vector2 targetPos, float dt, int sc
     }
 }
 
-void EnemyAI::EquipWeapon(float duration) {
-    hasWeapon = true;
-    weaponTimer = (duration > 0.0f) ? duration : 15.0f;
+void EnemyAI::EquipWeapon(PickupType pickedType, float duration) {
+    if (aliveMagic != kAliveMagic) return;
+
+    const float validDuration = (duration > 0.0f) ? duration : 15.0f;
+    Weapon* incoming = (pickedType == PickupType::SPEAR) ? &spearWeaponObj : &swordWeaponObj;
+    if (!IsValidMove(incoming->GetMoveSet().Normal1)) {
+        incoming = IsValidMove(swordWeaponObj.GetMoveSet().Normal1)
+                       ? &swordWeaponObj
+                       : (IsValidMove(spearWeaponObj.GetMoveSet().Normal1) ? &spearWeaponObj : nullptr);
+    }
+    if (incoming == nullptr) return;
+
+    // 1. Si ya tiene esta arma en ranura 1 o 2, refresca su timer y la selecciona
+    if (weapon1Ptr == incoming) {
+        weapon1Timer = validDuration;
+        activeWeaponSlot = 1;
+        SyncActiveWeaponState();
+        return;
+    }
+    if (weapon2Ptr == incoming) {
+        weapon2Timer = validDuration;
+        activeWeaponSlot = 2;
+        SyncActiveWeaponState();
+        return;
+    }
+
+    // 2. Si ranura 1 está libre, guarda ahí
+    if (weapon1Ptr == nullptr) {
+        weapon1Ptr = incoming;
+        weapon1Timer = validDuration;
+        activeWeaponSlot = 1;
+        SyncActiveWeaponState();
+        return;
+    }
+
+    // 3. Si ranura 2 está libre, guarda ahí
+    if (weapon2Ptr == nullptr) {
+        weapon2Ptr = incoming;
+        weapon2Timer = validDuration;
+        activeWeaponSlot = 2;
+        SyncActiveWeaponState();
+        return;
+    }
+
+    // 4. Si ambas ranuras están ocupadas, reemplaza la ranura no activa (o ranura 1 si está activa)
+    if (activeWeaponSlot == 1) {
+        weapon2Ptr = incoming;
+        weapon2Timer = validDuration;
+        activeWeaponSlot = 2;
+    } else {
+        weapon1Ptr = incoming;
+        weapon1Timer = validDuration;
+        activeWeaponSlot = 1;
+    }
+    SyncActiveWeaponState();
 }
 
 void EnemyAI::DrawEnemy() const {
+    if (aliveMagic != kAliveMagic || !hasInitializedCombat) return;
+    if (invulnTimer > 0.0f && !drawVisible) return;
     if (cpuCombat.GetCurrentMove() != nullptr) {
         const_cast<CombatManager&>(cpuCombat).ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, false, false, true);
     }
 }
 
 void EnemyAI::UnequipWeapon() {
+    if (aliveMagic != kAliveMagic) return;
     hasWeapon = false;
     weaponTimer = 0.0f;
+    weapon1Timer = 0.0f;
+    weapon2Timer = 0.0f;
+    activeWeaponSlot = 1;
+    weapon1Ptr = nullptr;
+    weapon2Ptr = nullptr;
+    currentWeapon = nullptr;
     comboStage = 0;
+    lastSpearThrustPhase = 0;
     attackHitApplied = false;
     attackHitbox.SetActive(false);
 
@@ -1030,7 +1386,9 @@ void EnemyAI::UnequipWeapon() {
         actionDurationTimer = 0.0f;
         cpuCombat.ExecuteMove(depthSwapStart, depthSwapEnd, flipX, rotation, true);
         ResetVisualOffsets();
-        cpuCombat.SetCurrentMove(moveSet.Standing);
+        if (IsValidMove(moveSet.Standing)) {
+            cpuCombat.SetCurrentMove(moveSet.Standing);
+        }
     }
 }
 

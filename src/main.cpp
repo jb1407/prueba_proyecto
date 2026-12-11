@@ -338,7 +338,7 @@ int main()
             }
 
             // DibujarMenu ya gestiona BeginDrawing/EndDrawing en menu.cpp
-            DibujarMenu(currentScreen, selectedDifficulty);
+            DibujarMenu(currentScreen, selectedDifficulty, esDosJugadores);
             continue;
         }
 
@@ -346,6 +346,17 @@ int main()
         if (!isPreFightCountdown && !matchEnded && IsKeyPressed(KEY_SPACE))
         {
             isPaused = !isPaused;
+        }
+
+        if (isPaused && !matchEnded && IsKeyPressed(KEY_Q))
+        {
+            isPaused = false;
+            matchEnded = false;
+            matchOutcome = 0;
+            isPreFightCountdown = false;
+            fightBannerTimer = 0.0f;
+            currentScreen = SCREEN_MAIN_MENU;
+            continue;
         }
 
         if (matchEnded)
@@ -1143,9 +1154,18 @@ int main()
             DrawText(
                 label,
                 static_cast<int>(screenWidth * 0.5f) - MeasureText(label, 20) / 2,
-                static_cast<int>(pausePanel.y + pausePanel.height - 42.0f),
+                static_cast<int>(pausePanel.y + pausePanel.height - 58.0f),
                 20,
                 (Color){235, 235, 240, 225}
+            );
+
+            const char* pauseHint = "[SPACE] CONTINUAR   [Q] MENÚ";
+            DrawText(
+                pauseHint,
+                static_cast<int>(screenWidth * 0.5f) - MeasureText(pauseHint, 15) / 2,
+                static_cast<int>(pausePanel.y + pausePanel.height - 30.0f),
+                15,
+                (Color){195, 200, 212, 225}
             );
         }
 

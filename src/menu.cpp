@@ -6,16 +6,20 @@ namespace
 {
     void DibujarBotonCentrado(Rectangle rect, const char* texto, int fontSize, Vector2 mousePos,
                               Color grisOscuro, Color grisHover, Color grisMetal,
-                              Color colorBordeHover, Color colorTexto)
+                              Color colorBordeHover, Color colorTexto,
+                              bool seleccionado = false)
     {
         bool hover = CheckCollisionPointRec(mousePos, rect);
-        DrawRectangleRec(rect, hover ? grisHover : grisOscuro);
+        Color colorFondo = seleccionado ? (Color){72, 68, 36, 255} : (hover ? grisHover : grisOscuro);
+        Color colorBorde = (seleccionado || hover) ? colorBordeHover : grisMetal;
+
+        DrawRectangleRec(rect, colorFondo);
         DrawRectangleLines(
             static_cast<int>(rect.x),
             static_cast<int>(rect.y),
             static_cast<int>(rect.width),
             static_cast<int>(rect.height),
-            hover ? colorBordeHover : grisMetal
+            colorBorde
         );
 
         int anchoTexto = MeasureText(texto, fontSize);
@@ -24,20 +28,38 @@ namespace
 
         DrawText(texto, posX, posY, fontSize, colorTexto);
     }
+
+    bool PuntoEnRect(Vector2 p, Rectangle r)
+    {
+        return (p.x >= r.x && p.x <= r.x + r.width &&
+                p.y >= r.y && p.y <= r.y + r.height);
+    }
 } // namespace
 
 void ActualizarMenu(GameScreen *currentScreen, int *selectedDifficulty, bool *esDosJugadores) {
+    if (currentScreen == nullptr || selectedDifficulty == nullptr || esDosJugadores == nullptr) return;
+
     Vector2 mousePos = GetMousePosition();
     static bool clickBloqueado = false;
+    static bool jugarHabilitadoModo = false;
+    static bool jugarHabilitadoDificultad = false;
+
+    if (*currentScreen != SCREEN_MODE_SELECT) {
+        jugarHabilitadoModo = false;
+    }
+    if (*currentScreen != SCREEN_DIFFICULTY_SELECT) {
+        jugarHabilitadoDificultad = false;
+    }
 
     if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
         if (!clickBloqueado) {
             clickBloqueado = true;
 
-            switch(*currentScreen) {
+            switch (*currentScreen) {
                 case SCREEN_MAIN_MENU:
                     // Botón Jugar (600, 440, 400, 80)
                     if (mousePos.x >= 600 && mousePos.x <= 1000 && mousePos.y >= 440 && mousePos.y <= 520) {
+                        jugarHabilitadoModo = false;
                         *currentScreen = SCREEN_MODE_SELECT;
                     }
                     // Botón Instrucciones (600, 560, 400, 80)
@@ -46,61 +68,63 @@ void ActualizarMenu(GameScreen *currentScreen, int *selectedDifficulty, bool *es
                     }
                     break;
 
-                case SCREEN_MODE_SELECT:
-                    // Modo 1 Jugador (600, 360, 400, 80)
-                    if (mousePos.x >= 600 && mousePos.x <= 1000 && mousePos.y >= 360 && mousePos.y <= 440) {
-                        *esDosJugadores = false;                    
-                        *currentScreen = SCREEN_DIFFICULTY_SELECT;  
+                case SCREEN_MODE_SELECT: {
+                    Rectangle btnModo1 = {600, 360, 400, 80};
+                    Rectangle btnModo2 = {600, 480, 400, 80};
+                    Rectangle btnVolver = {100, 800, 160, 60};
+                    Rectangle btnJugar = {1340, 800, 160, 60};
+
+                    if (PuntoEnRect(mousePos, btnModo1)) {
+                        *esDosJugadores = false;
+                        jugarHabilitadoModo = false;
+                        jugarHabilitadoDificultad = false;
+                        *currentScreen = SCREEN_DIFFICULTY_SELECT;
                     }
-                    // Modo 2 Jugadores (600, 480, 400, 80)
-                    else if (mousePos.x >= 600 && mousePos.x <= 1000 && mousePos.y >= 480 && mousePos.y <= 560) {
-                        *esDosJugadores = true;                     
-                        *currentScreen = SCREEN_CHARACTER_SELECT;   
+                    else if (PuntoEnRect(mousePos, btnModo2)) {
+                        *esDosJugadores = true;
+                        jugarHabilitadoModo = true;
                     }
-                    // Botón Volver (100, 800, 160, 60)
-                    else if (mousePos.x >= 100 && mousePos.x <= 260 && mousePos.y >= 800 && mousePos.y <= 860) {
+                    else if (jugarHabilitadoModo && *esDosJugadores && PuntoEnRect(mousePos, btnJugar)) {
+                        jugarHabilitadoModo = false;
+                        *currentScreen = SCREEN_LOADING;
+                    }
+                    else if (PuntoEnRect(mousePos, btnVolver)) {
+                        jugarHabilitadoModo = false;
                         *currentScreen = SCREEN_MAIN_MENU;
                     }
                     break;
+                }
 
-                case SCREEN_DIFFICULTY_SELECT:
-                    // Fácil (600, 320, 400, 80)
-                    if (mousePos.x >= 600 && mousePos.x <= 1000 && mousePos.y >= 320 && mousePos.y <= 400) { 
-                        *selectedDifficulty = 0; 
-                        *currentScreen = SCREEN_CHARACTER_SELECT; 
-                    }
-                    // Medio (600, 440, 400, 80)
-                    else if (mousePos.x >= 600 && mousePos.x <= 1000 && mousePos.y >= 440 && mousePos.y <= 520) { 
-                        *selectedDifficulty = 1; 
-                        *currentScreen = SCREEN_CHARACTER_SELECT; 
-                    }
-                    // Difícil (600, 560, 400, 80)
-                    else if (mousePos.x >= 600 && mousePos.x <= 1000 && mousePos.y >= 560 && mousePos.y <= 640) { 
-                        *selectedDifficulty = 2; 
-                        *currentScreen = SCREEN_CHARACTER_SELECT; 
-                    }
-                    // Volver (100, 800, 160, 60)
-                    else if (mousePos.x >= 100 && mousePos.x <= 260 && mousePos.y >= 800 && mousePos.y <= 860) { 
-                        *currentScreen = SCREEN_MODE_SELECT; 
-                    }
-                    break;
-
-                case SCREEN_CHARACTER_SELECT: {
+                case SCREEN_DIFFICULTY_SELECT: {
+                    Rectangle btnFacil = {600, 320, 400, 80};
+                    Rectangle btnMedio = {600, 440, 400, 80};
+                    Rectangle btnDificil = {600, 560, 400, 80};
                     Rectangle btnVolver = {100, 800, 160, 60};
-                    Rectangle btnComenzar = {1340, 800, 160, 60};
+                    Rectangle btnJugar = {1340, 800, 160, 60};
 
-                    if (mousePos.x >= btnVolver.x && mousePos.x <= btnVolver.x + btnVolver.width &&
-                        mousePos.y >= btnVolver.y && mousePos.y <= btnVolver.y + btnVolver.height) {
-                        
-                        if (*esDosJugadores) {
-                            *currentScreen = SCREEN_MODE_SELECT;       
-                        } else {
-                            *currentScreen = SCREEN_DIFFICULTY_SELECT; 
-                        }
+                    if (PuntoEnRect(mousePos, btnFacil)) {
+                        *esDosJugadores = false;
+                        *selectedDifficulty = 0;
+                        jugarHabilitadoDificultad = true;
                     }
-                    else if (mousePos.x >= btnComenzar.x && mousePos.x <= btnComenzar.x + btnComenzar.width &&
-                             mousePos.y >= btnComenzar.y && mousePos.y <= btnComenzar.y + btnComenzar.height) {
-                        *currentScreen = SCREEN_LOADING; 
+                    else if (PuntoEnRect(mousePos, btnMedio)) {
+                        *esDosJugadores = false;
+                        *selectedDifficulty = 1;
+                        jugarHabilitadoDificultad = true;
+                    }
+                    else if (PuntoEnRect(mousePos, btnDificil)) {
+                        *esDosJugadores = false;
+                        *selectedDifficulty = 2;
+                        jugarHabilitadoDificultad = true;
+                    }
+                    else if (jugarHabilitadoDificultad && PuntoEnRect(mousePos, btnJugar)) {
+                        jugarHabilitadoDificultad = false;
+                        *currentScreen = SCREEN_LOADING;
+                    }
+                    else if (PuntoEnRect(mousePos, btnVolver)) {
+                        jugarHabilitadoDificultad = false;
+                        jugarHabilitadoModo = false;
+                        *currentScreen = SCREEN_MODE_SELECT;
                     }
                     break;
                 }
@@ -115,15 +139,25 @@ void ActualizarMenu(GameScreen *currentScreen, int *selectedDifficulty, bool *es
                     break;
             }
         }
-    } 
+    }
     else {
         clickBloqueado = false;
     }
 }
 
-void DibujarMenu(GameScreen currentScreen, int selectedDifficulty) {
+void DibujarMenu(GameScreen currentScreen, int selectedDifficulty, bool esDosJugadores) {
     const int screenWidth = 1600;
     const int screenHeight = 900;
+
+    static bool activoModo2P = false;
+    static bool activoDificultad = false;
+
+    if (currentScreen != SCREEN_MODE_SELECT) {
+        activoModo2P = false;
+    }
+    if (currentScreen != SCREEN_DIFFICULTY_SELECT) {
+        activoDificultad = false;
+    }
 
     BeginDrawing();
     ClearBackground((Color){15, 15, 18, 255});
@@ -133,13 +167,16 @@ void DibujarMenu(GameScreen currentScreen, int selectedDifficulty) {
     Color grisMetal = (Color){180, 180, 190, 255};
     Color grisOscuro = (Color){40, 40, 45, 255};
     Color grisHover = (Color){65, 65, 75, 255};
+    Color grisBloqueado = (Color){28, 28, 32, 255};
+    Color bordeBloqueado = (Color){80, 80, 88, 255};
+    Color textoBloqueado = (Color){115, 115, 125, 255};
     Color amarilloEspada = (Color){245, 220, 40, 255};
     Color textoClaro = (Color){230, 230, 235, 255};
 
     switch (currentScreen) {
         case SCREEN_MAIN_MENU: {
-            int fontSize = 92; 
-            int posY = 220;    
+            int fontSize = 92;
+            int posY = 220;
 
             DrawText("ARENA FIGHTER 2D", screenWidth / 2 - MeasureText("ARENA FIGHTER 2D", fontSize) / 2 + 4, posY + 4, fontSize, BLACK);
             DrawText("ARENA FIGHTER 2D", screenWidth / 2 - MeasureText("ARENA FIGHTER 2D", fontSize) / 2, posY, fontSize, amarilloEspada);
@@ -159,77 +196,81 @@ void DibujarMenu(GameScreen currentScreen, int selectedDifficulty) {
         }
 
         case SCREEN_MODE_SELECT: {
+            Rectangle btnModo1 = {600, 360, 400, 80};
+            Rectangle btnModo2 = {600, 480, 400, 80};
+            Rectangle btnJugar = {1340, 800, 160, 60};
+
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && PuntoEnRect(mousePos, btnModo2)) {
+                activoModo2P = true;
+            }
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && PuntoEnRect(mousePos, btnModo1)) {
+                activoModo2P = false;
+            }
+
+            bool jugarActivo = (activoModo2P && esDosJugadores);
+
             DrawText("SELECCIONA MODO", screenWidth / 2 - MeasureText("SELECCIONA MODO", 44) / 2, 160, 44, amarilloEspada);
 
-            Rectangle btnModo1 = {600, 360, 400, 80};
-            bool hoverModo1 = CheckCollisionPointRec(mousePos, btnModo1);
-            DrawRectangleRec(btnModo1, hoverModo1 ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnModo1.x, (int)btnModo1.y, (int)btnModo1.width, (int)btnModo1.height, hoverModo1 ? amarilloEspada : grisMetal);
-            DrawText("1 Jugador (vs Bot)", screenWidth / 2 - MeasureText("1 Jugador (vs Bot)", 28) / 2, 386, 28, textoClaro);
+            DibujarBotonCentrado(btnModo1, "1 Jugador (vs Bot)", 28, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro, false);
 
-            Rectangle btnModo2 = {600, 480, 400, 80};
-            bool hoverModo2 = CheckCollisionPointRec(mousePos, btnModo2);
-            DrawRectangleRec(btnModo2, hoverModo2 ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnModo2.x, (int)btnModo2.y, (int)btnModo2.width, (int)btnModo2.height, hoverModo2 ? amarilloEspada : grisMetal);
-            DrawText("2 Jugadores (Local)", screenWidth / 2 - MeasureText("2 Jugadores (Local)", 28) / 2, 506, 28, textoClaro);
+            DibujarBotonCentrado(btnModo2, "2 Jugadores (Local)", 28, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro, jugarActivo);
 
             DibujarBotonCentrado({100, 800, 160, 60}, "Volver", 22, mousePos,
                                  grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro);
+
+            if (jugarActivo) {
+                DibujarBotonCentrado(btnJugar, "Jugar", 22, mousePos,
+                                     grisOscuro, grisHover, grisMetal, amarilloEspada, amarilloEspada, true);
+            } else {
+                DibujarBotonCentrado(btnJugar, "Jugar", 22, {-100.0f, -100.0f},
+                                     grisBloqueado, grisBloqueado, bordeBloqueado, bordeBloqueado, textoBloqueado, false);
+            }
             break;
         }
 
         case SCREEN_DIFFICULTY_SELECT: {
+            Rectangle btnFacil = {600, 320, 400, 80};
+            Rectangle btnMedio = {600, 440, 400, 80};
+            Rectangle btnDificil = {600, 560, 400, 80};
+            Rectangle btnJugar = {1340, 800, 160, 60};
+
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+                (PuntoEnRect(mousePos, btnFacil) || PuntoEnRect(mousePos, btnMedio) || PuntoEnRect(mousePos, btnDificil))) {
+                activoDificultad = true;
+            }
+
             DrawText("ELIGE LA DIFICULTAD", screenWidth / 2 - MeasureText("ELIGE LA DIFICULTAD", 40) / 2, 160, 40, amarilloEspada);
 
-            Rectangle btnFacil = {600, 320, 400, 80};
-            bool hoverFacil = CheckCollisionPointRec(mousePos, btnFacil);
-            DrawRectangleRec(btnFacil, hoverFacil ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnFacil.x, (int)btnFacil.y, (int)btnFacil.width, (int)btnFacil.height, hoverFacil ? amarilloEspada : grisMetal);
-            DrawText("Facil", screenWidth / 2 - MeasureText("Facil", 28) / 2, 346, 28, textoClaro);
+            DibujarBotonCentrado(btnFacil, "Facil", 28, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro,
+                                 activoDificultad && selectedDifficulty == 0);
 
-            Rectangle btnMedio = {600, 440, 400, 80};
-            bool hoverMedio = CheckCollisionPointRec(mousePos, btnMedio);
-            DrawRectangleRec(btnMedio, hoverMedio ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnMedio.x, (int)btnMedio.y, (int)btnMedio.width, (int)btnMedio.height, hoverMedio ? amarilloEspada : grisMetal);
-            DrawText("Medio", screenWidth / 2 - MeasureText("Medio", 28) / 2, 466, 28, textoClaro);
+            DibujarBotonCentrado(btnMedio, "Medio", 28, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro,
+                                 activoDificultad && selectedDifficulty == 1);
 
-            Rectangle btnDificil = {600, 560, 400, 80};
-            bool hoverDificil = CheckCollisionPointRec(mousePos, btnDificil);
-            DrawRectangleRec(btnDificil, hoverDificil ? grisHover : grisOscuro);
-            DrawRectangleLines((int)btnDificil.x, (int)btnDificil.y, (int)btnDificil.width, (int)btnDificil.height, hoverDificil ? amarilloEspada : grisMetal);
-            DrawText("Dificil", screenWidth / 2 - MeasureText("Dificil", 28) / 2, 586, 28, textoClaro);
-
-            DibujarBotonCentrado({100, 800, 160, 60}, "Volver", 22, mousePos,
-                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro);
-            break;
-        }
-
-        case SCREEN_CHARACTER_SELECT: {
-            DrawText("ELIGE TU JUGADOR", screenWidth/2 - MeasureText("ELIGE TU JUGADOR", 56)/2, 70, 56, amarilloEspada);
-            
-            // JUGADOR 1
-            DrawText("NOMBRE", 520 - MeasureText("NOMBRE", 32)/2, 190, 32, grisMetal);
-            DrawRectangleLines(360, 240, 320, 260, grisMetal); 
-            DrawText("<", 300, 340, 48, amarilloEspada);
-            DrawText(">", 700, 340, 48, amarilloEspada);
-
-            // OPONENTE
-            DrawText("OPONENTE", 1080 - MeasureText("OPONENTE", 32)/2, 190, 32, grisMetal);
-            DrawRectangleLines(920, 240, 320, 260, grisMetal); 
-            DrawText("<", 860, 340, 48, amarilloEspada); 
-            DrawText(">", 1260, 340, 48, amarilloEspada); 
+            DibujarBotonCentrado(btnDificil, "Dificil", 28, mousePos,
+                                 grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro,
+                                 activoDificultad && selectedDifficulty == 2);
 
             DibujarBotonCentrado({100, 800, 160, 60}, "Volver", 22, mousePos,
                                  grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro);
 
-            DibujarBotonCentrado({1340, 800, 160, 60}, "Jugar", 22, mousePos,
-                                 grisOscuro, grisHover, grisMetal, amarilloEspada, amarilloEspada);
+            if (activoDificultad) {
+                DibujarBotonCentrado(btnJugar, "Jugar", 22, mousePos,
+                                     grisOscuro, grisHover, grisMetal, amarilloEspada, amarilloEspada, true);
+            } else {
+                DibujarBotonCentrado(btnJugar, "Jugar", 22, {-100.0f, -100.0f},
+                                     grisBloqueado, grisBloqueado, bordeBloqueado, bordeBloqueado, textoBloqueado, false);
+            }
             break;
         }
 
         case SCREEN_INSTRUCTIONS: {
             DrawText("INSTRUCCIONES", screenWidth / 2 - MeasureText("INSTRUCCIONES", 40) / 2, 70, 40, amarilloEspada);
-            
+
             int startX = 160;
             int startY = 190;
             int spacing = 70;

@@ -145,8 +145,10 @@ int main()
     const float roundDuration = 60.0f;
     const float playerHitStunDuration = 0.80f;
     const float postStunInvulnDuration = 2.50f;
-    const float knockbackDuration = 0.16f;
-    const float knockbackSpeed = 1450.0f;
+    const float punchKnockbackDuration = 0.15f;
+    const float punchKnockbackSpeed = 1350.0f;
+    const float weaponKnockbackDuration = 0.24f;
+    const float weaponKnockbackSpeed = 2200.0f;
     const float blinkInterval = 0.07f;
     const float equipDuration = 15.0f;
 
@@ -204,6 +206,8 @@ int main()
     float p1HitStunTimer = 0.0f;
     float p1KnockbackTimer = 0.0f;
     float p1KnockbackDirX = 0.0f;
+    float p1KnockbackSpeed = weaponKnockbackSpeed;
+    bool p1LastHitWasPunch = false;
     float p1InvulnTimer = 0.0f;
     float p1BlinkAccum = 0.0f;
     bool drawP1Visible = true;
@@ -215,6 +219,8 @@ int main()
     float p2HitStunTimer = 0.0f;
     float p2KnockbackTimer = 0.0f;
     float p2KnockbackDirX = 0.0f;
+    float p2KnockbackSpeed = weaponKnockbackSpeed;
+    bool p2LastHitWasPunch = false;
     float p2InvulnTimer = 0.0f;
     float p2BlinkAccum = 0.0f;
     bool drawP2Visible = true;
@@ -232,6 +238,9 @@ int main()
         matchEnded = false;
         matchOutcome = 0;
 
+        p1BotHitCount = 0;
+        p1BotHitFlashTimer = 0.0f;
+
         PlayerPosition = {p1StartX, p1StartY};
         PlayerOffSet1 = PlayerPosition;
         PlayerOffSet2 = PlayerPosition;
@@ -244,12 +253,16 @@ int main()
         p1HitStunTimer = 0.0f;
         p1KnockbackTimer = 0.0f;
         p1KnockbackDirX = 0.0f;
+        p1KnockbackSpeed = weaponKnockbackSpeed;
+        p1LastHitWasPunch = false;
         p1InvulnTimer = 0.0f;
         p1BlinkAccum = 0.0f;
         drawP1Visible = true;
         p1UltimateReady = false;
         p1Weapon1Timer = 0.0f;
         p1Weapon2Timer = 0.0f;
+        player1.SetHealth(playerMaxHealth);
+        player1.SetShieldEnergy(playerMaxHealth);
         player1.SetWeapon1(nullptr);
         player1.SetWeapon2(nullptr);
         player1.SetActualWeapon(Weapon1);
@@ -260,12 +273,16 @@ int main()
         p2HitStunTimer = 0.0f;
         p2KnockbackTimer = 0.0f;
         p2KnockbackDirX = 0.0f;
+        p2KnockbackSpeed = weaponKnockbackSpeed;
+        p2LastHitWasPunch = false;
         p2InvulnTimer = 0.0f;
         p2BlinkAccum = 0.0f;
         drawP2Visible = true;
         p2UltimateReady = false;
         p2Weapon1Timer = 0.0f;
         p2Weapon2Timer = 0.0f;
+        player2.SetHealth(playerMaxHealth);
+        player2.SetShieldEnergy(playerMaxHealth);
         player2.SetWeapon1(nullptr);
         player2.SetWeapon2(nullptr);
         player2.SetActualWeapon(Weapon1);
@@ -273,7 +290,7 @@ int main()
         p2Combat.ForceNeutralOnHitStun();
 
         if (!esDosJugadores) {
-            enemyAI.UnequipWeapon();
+            enemyAI.ResetMatch(rivalStartX, rivalStartY, MapDifficulty(selectedDifficulty));
         }
 
         rollRandomPickup();
@@ -396,7 +413,7 @@ int main()
                 if (p1HitStunTimer <= 0.0f)
                 {
                     p1HitStunTimer = 0.0f;
-                    p1KnockbackTimer = knockbackDuration;
+                    p1KnockbackTimer = p1LastHitWasPunch ? punchKnockbackDuration : weaponKnockbackDuration;
                     p1InvulnTimer = postStunInvulnDuration;
                     p1BlinkAccum = 0.0f;
                     drawP1Visible = true;
@@ -406,7 +423,7 @@ int main()
             {
                 p1KnockbackTimer -= dt;
                 if (p1KnockbackTimer < 0.0f) p1KnockbackTimer = 0.0f;
-                PlayerPosition.x += p1KnockbackDirX * knockbackSpeed * dt;
+                PlayerPosition.x += p1KnockbackDirX * p1KnockbackSpeed * dt;
                 ClampPositionToScreen(PlayerPosition, screenWidth, screenHeight);
                 PlayerOffSet1 = PlayerPosition;
                 PlayerOffSet2 = PlayerPosition;
@@ -503,7 +520,7 @@ int main()
                     if (p2HitStunTimer <= 0.0f)
                     {
                         p2HitStunTimer = 0.0f;
-                        p2KnockbackTimer = knockbackDuration;
+                        p2KnockbackTimer = p2LastHitWasPunch ? punchKnockbackDuration : weaponKnockbackDuration;
                         p2InvulnTimer = postStunInvulnDuration;
                         p2BlinkAccum = 0.0f;
                         drawP2Visible = true;
@@ -513,7 +530,7 @@ int main()
                 {
                     p2KnockbackTimer -= dt;
                     if (p2KnockbackTimer < 0.0f) p2KnockbackTimer = 0.0f;
-                    Player2Position.x += p2KnockbackDirX * knockbackSpeed * dt;
+                    Player2Position.x += p2KnockbackDirX * p2KnockbackSpeed * dt;
                     ClampPositionToScreen(Player2Position, screenWidth, screenHeight);
                     Player2OffSet1 = Player2Position;
                     Player2OffSet2 = Player2Position;
@@ -695,11 +712,13 @@ int main()
                         if (p1Energy < maxEnergy) { p1Energy += p1GainedEnergy; if (p1Energy >= maxEnergy) { p1Energy = maxEnergy; p1UltimateReady = true; } }
                         p2Combat.ForceNeutralOnHitStun();
                         p2KnockbackDirX = (PlayerPosition.x <= Player2Position.x) ? 1.0f : -1.0f;
+                        p2LastHitWasPunch = p1HitWasPunch;
+                        p2KnockbackSpeed = p1HitWasPunch ? punchKnockbackSpeed : weaponKnockbackSpeed;
 
                         if (p1HitWasPunch)
                         {
                             p2HitStunTimer = 0.0f;
-                            p2KnockbackTimer = knockbackDuration;
+                            p2KnockbackTimer = punchKnockbackDuration;
                             p2InvulnTimer = postStunInvulnDuration;
                             p2BlinkAccum = 0.0f;
                             drawP2Visible = true;
@@ -731,11 +750,13 @@ int main()
                         if (p2Energy < maxEnergy) { p2Energy += p2GainedEnergy; if (p2Energy >= maxEnergy) { p2Energy = maxEnergy; p2UltimateReady = true; } }
                         p1Combat.ForceNeutralOnHitStun();
                         p1KnockbackDirX = (Player2Position.x <= PlayerPosition.x) ? 1.0f : -1.0f;
+                        p1LastHitWasPunch = p2HitWasPunch;
+                        p1KnockbackSpeed = p2HitWasPunch ? punchKnockbackSpeed : weaponKnockbackSpeed;
 
                         if (p2HitWasPunch)
                         {
                             p1HitStunTimer = 0.0f;
-                            p1KnockbackTimer = knockbackDuration;
+                            p1KnockbackTimer = punchKnockbackDuration;
                             p1InvulnTimer = postStunInvulnDuration;
                             p1BlinkAccum = 0.0f;
                             drawP1Visible = true;
@@ -805,11 +826,14 @@ int main()
                         if (p2Energy < maxEnergy) { p2Energy += botEnergyGain; if (p2Energy >= maxEnergy) { p2Energy = maxEnergy; p2UltimateReady = true; } }
                         p1Combat.ForceNeutralOnHitStun();
                         p1KnockbackDirX = (rivalCenter.x <= p1Center.x) ? 1.0f : -1.0f;
+                        bool botHitWasPunch = (botDmg <= 1);
+                        p1LastHitWasPunch = botHitWasPunch;
+                        p1KnockbackSpeed = botHitWasPunch ? punchKnockbackSpeed : weaponKnockbackSpeed;
 
-                        if (botDmg <= 1)
+                        if (botHitWasPunch)
                         {
                             p1HitStunTimer = 0.0f;
-                            p1KnockbackTimer = knockbackDuration;
+                            p1KnockbackTimer = punchKnockbackDuration;
                             p1InvulnTimer = postStunInvulnDuration;
                             p1BlinkAccum = 0.0f;
                             drawP1Visible = true;

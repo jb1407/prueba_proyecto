@@ -234,7 +234,7 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
     bool swordWindowActive = false;
     bool centerOnPlayer = false;
     bool isSwordNormal1Box = false;
-    float swordW = 130.0f;
+    float swordW = 200.0f;
     float swordH = 55.0f;
     float swordOffsetY = 55.0f;
     float swordGapX = 5.0f;
@@ -279,9 +279,9 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
             else
             {
                 swordWindowActive = (animFrame1 >= 2 && animFrame1 <= 4);
-                // Cuadradito solo para Normal1 de la espada
+                // Barra completa de la espada para Normal1 con desplazamiento simétrico por lado
                 isSwordNormal1Box = true;
-                swordW = 100.0f;
+                swordW = 200.0f;
                 swordH = 32.0f;
             }
         }
@@ -372,12 +372,14 @@ void Combat::UpdatePlayerHitboxes(float dt, const Rectangle& targetHurtboxRect, 
         }
         else if (isSwordNormal1Box)
         {
-            // Cuadradito de 55x45 para Normal1 de la espada (ajustable en X e Y por lado)
-            float rightSwordShiftX  = 120.0f;   // +X mueve más a la derecha al mirar a la derecha (FlipX == false)
-            float rightSwordOffsetY = 120.0f;   // Altura en Y al mirar a la derecha
+            // Barra completa (200x32) para Normal1 de la espada:
+            // Al mirar a la derecha (FlipX == false), shift negativo (-55) la corre hacia la izquierda para no pasarse.
+            // Al mirar a la izquierda (FlipX == true), shift positivo (+55) la corre hacia la derecha para alinear con la hoja.
+            float rightSwordShiftX  = 0.0f;
+            float rightSwordOffsetY = 120.0f;
 
-            float leftSwordShiftX   = -120.0f;  // +X mueve más a la derecha al mirar a la izquierda (FlipX == true)
-            float leftSwordOffsetY  = 120.0f;   // Altura en Y al mirar a la izquierda
+            float leftSwordShiftX   = 0.0f;
+            float leftSwordOffsetY  = 120.0f;
 
             sHitX = FlipX
                         ? (PosPtr->x - swordW - 5.0f + leftSwordShiftX)

@@ -147,6 +147,8 @@ void EnemyAI::ResetMatch(float startX, float startY, Difficulty diff) {
     drawVisible = true;
     knockbackDirX = 0.0f;
     knockbackTimer = 0.0f;
+    currentKnockbackSpeed = 1450.0f;
+    lastHitWasPunch = false;
 
     comboStage = 0;
     lastSpearThrustPhase = 0;
@@ -602,6 +604,8 @@ void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, float stunDurati
     TakeDamage(amount);
     float myCenterX = CPUPosition.x + size.x * 0.5f;
     knockbackDirX = (attackerCenterX <= myCenterX) ? 1.0f : -1.0f;
+    lastHitWasPunch = (amount <= 1.0f);
+    currentKnockbackSpeed = lastHitWasPunch ? 1350.0f : 2200.0f;
     hitStunTimer = stunDuration;
     invulnTimer = 0.0f;
     knockbackTimer = 0.0f;
@@ -621,6 +625,8 @@ void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, bool isPunchHit,
     TakeDamage(amount);
     float myCenterX = CPUPosition.x + size.x * 0.5f;
     knockbackDirX = (attackerCenterX <= myCenterX) ? 1.0f : -1.0f;
+    lastHitWasPunch = isPunchHit;
+    currentKnockbackSpeed = isPunchHit ? 1350.0f : 2200.0f;
 
     currentAction = AIAction::IDLE;
     comboStage = 0;
@@ -631,7 +637,7 @@ void EnemyAI::ApplyHitFrom(float attackerCenterX, float amount, bool isPunchHit,
 
     if (isPunchHit) {
         hitStunTimer = 0.0f;
-        knockbackTimer = 0.16f;
+        knockbackTimer = 0.15f;
         invulnTimer = 2.5f;
         blinkAccum = 0.0f;
         drawVisible = true;
@@ -698,7 +704,7 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
         drawVisible = true;
         if (hitStunTimer <= 0.0f) {
             hitStunTimer = 0.0f;
-            knockbackTimer = 0.16f;
+            knockbackTimer = lastHitWasPunch ? 0.15f : 0.24f;
             invulnTimer = 2.5f;
             blinkAccum = 0.0f;
             drawVisible = false;
@@ -713,7 +719,7 @@ void EnemyAI::Update(Vector2 targetPos, bool isTargetAttacking, int screenWidth,
     if (knockbackTimer > 0.0f) {
         knockbackTimer -= dt;
         if (knockbackTimer < 0.0f) knockbackTimer = 0.0f;
-        CPUPosition.x += knockbackDirX * 1450.0f * dt;
+        CPUPosition.x += knockbackDirX * currentKnockbackSpeed * dt;
         position = CPUPosition;
         ClampToScreen(screenWidth, screenHeight);
         currentAction = AIAction::IDLE;

@@ -98,6 +98,8 @@ private:
     bool drawVisible = true;
     float knockbackDirX = 0.0f;
     float knockbackTimer = 0.0f;
+    float currentKnockbackSpeed = 1450.0f;
+    bool lastHitWasPunch = false;
 
     // Estado del combo encadenable:
     // 0 = neutro, 1 = tras Punch, 2 = tras Thrust (Normal1), 3 = tras RotaryCut (Normal2)

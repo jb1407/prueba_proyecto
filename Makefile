@@ -2,26 +2,42 @@
 CXX = g++
 CXXFLAGS = -std=c++17 -Wall -Iinclude -Isrc -Isrc/DESIGNAR/include -Isrc/DESIGNAR/src -Isrc/DESIGNAR
 
-# Banderas del sistema necesarias para Raylib en WSL/Linux
-LDFLAGS = lib/libraylib.a -lGL -lm -lpthread -ldl -lrt -lX11
+# Detección de sistema operativo (Windows / MSYS2 UCRT64 vs Linux / WSL)
+ifeq ($(OS),Windows_NT)
+	DETECTED_OS := Windows
+else
+	UNAME_S := $(shell uname -s)
+	ifneq (,$(findstring MINGW,$(UNAME_S)))
+		DETECTED_OS := Windows
+	else ifneq (,$(findstring MSYS,$(UNAME_S)))
+		DETECTED_OS := Windows
+	else
+		DETECTED_OS := Linux
+	endif
+endif
 
-# Ahora que DESIGNAR está dentro de src/, el find detectará todos sus .cpp automáticamente
-# SRC = $(shell find src -name "*.cpp" -not -path "*/samples/*" -not -path "*/tests/*")
+# Banderas de enlace según plataforma
+ifeq ($(DETECTED_OS),Windows)
+	TARGET = game.exe
+	LDFLAGS = -lraylib -lopengl32 -lgdi32 -lwinmm
+else
+	TARGET = game
+	LDFLAGS = lib/libraylib.a -lGL -lm -lpthread -ldl -lrt -lX11
+endif
 
 SRC = src/main.cpp \
       src/CombatSystem.cpp \
       src/LoadAssets.cpp \
       src/Mechanics.cpp \
       src/PlayerAndWeapons.cpp \
-	  src/enemyAI.cpp \
-	  src/hitbox.cpp \
-	  src/WeaponPickup.cpp \
-	  src/hud.cpp \
-	  src/menu.cpp \
+      src/enemyAI.cpp \
+      src/hitbox.cpp \
+      src/WeaponPickup.cpp \
+      src/hud.cpp \
+      src/menu.cpp \
       $(shell find src/DESIGNAR -name "*.cpp" -not -path "*/samples/*" -not -path "*/tests/*")
 
 OBJ = $(SRC:.cpp=.o)
-TARGET = game
 
 # Regla principal
 all: $(TARGET)

@@ -269,19 +269,24 @@ void DibujarMenu(GameScreen currentScreen, int selectedDifficulty, bool esDosJug
         }
 
         case SCREEN_INSTRUCTIONS: {
-            DrawText("INSTRUCCIONES", screenWidth / 2 - MeasureText("INSTRUCCIONES", 40) / 2, 70, 40, amarilloEspada);
+            DrawText("INSTRUCCIONES", screenWidth / 2 - MeasureText("INSTRUCCIONES", 40) / 2, 65, 40, amarilloEspada);
 
-            int startX = 160;
-            int startY = 190;
-            int spacing = 70;
-            int fontSizeText = 26;
+            int startX = 70;
+            int startY = 155;
+            int spacing = 45;
+            int fontSizeText = 20;
 
-            DrawText("- Movimiento: Usa las flechas o teclas A/D para desplazarte.", startX, startY, fontSizeText, textoClaro);
-            DrawText("- Ataque básico: Presiona Espacio / Click para golpear con la espada.", startX, startY + spacing, fontSizeText, textoClaro);
-            DrawText("- Sistema de Combate: Gestiona tus hitboxes y tiempos de recuperación.", startX, startY + spacing * 2, fontSizeText, textoClaro);
-            DrawText("- Armas: Las armas aparecen de forma aleatoria en el escenario.", startX, startY + spacing * 3, fontSizeText, textoClaro);
-            DrawText("- Duración: Las armas recolectadas tienen un tiempo de vida limitado.", startX, startY + spacing * 4, fontSizeText, textoClaro);
-            DrawText("- Objetivo: Reduce la barra de vida de tu oponente a cero para ganar.", startX, startY + spacing * 5, fontSizeText, textoClaro);
+            DrawText("- P1: Movimiento -> flechas | U -> ataque con arma | I -> golpe básico | O -> backward (deslizado) | P -> cambio de arma.", startX, startY, fontSizeText, textoClaro);
+            DrawText("- P2 (2P): Movimiento -> WASD | F -> ataque con arma | G -> golpe básico | H -> backward (deslizado) | J -> cambio de arma.", startX, startY + spacing, fontSizeText, textoClaro);
+            DrawText("- Combos Especiales (P1/ESPADA): RotaryCut = Presiona 'U' dos veces seguidas | CrimsonOrbit = ->, Abajo, -> + U | NeonBurst = ->, <-, -> + U.", startX, startY + spacing * 2, fontSizeText, textoClaro);
+            DrawText("- Combos Especiales (P1/LANZA): Special1 = ->, <-, -> + U | Special2 = ->, Abajo, -> + U.", startX, startY + spacing * 3, fontSizeText, textoClaro);
+            DrawText("- Combos Especiales (P2/ESPADA): RotaryCut = Presiona 'F' dos veces seguidas | CrimsonOrbit = D, S, D + F | NeonBurst = D, A, D + F.", startX, startY + spacing * 4, fontSizeText, textoClaro);
+            DrawText("- Combos Especiales (P2/LANZA): Special1 = D, A, D + F | Special2 = D, S, D + F.", startX, startY + spacing * 5, fontSizeText, textoClaro);
+            DrawText("- Direccion: Si miras a la izquierda, invierte izquierda y derecha en los combos.", startX, startY + spacing * 6, fontSizeText, textoClaro);
+            DrawText("- Encadenamiento: Golpea con tu arma y enlaza basicos con  o Special 2.", startX, startY + spacing * 7, fontSizeText, textoClaro);
+            DrawText("- Armas: Aparecen aleatoriamente en la arena y tienen duracion limitada.", startX, startY + spacing * 8, fontSizeText, textoClaro);
+            DrawText("- Presiona SPACE para pausar la partida durante el combate.", startX, startY + spacing * 9, fontSizeText, textoClaro);
+            DrawText("- Objetivo: Reduce la barra de vida de tu oponente a cero para ganar.", startX, startY + spacing * 10, fontSizeText, textoClaro);
 
             DibujarBotonCentrado({100, 800, 160, 60}, "Volver", 22, mousePos,
                                  grisOscuro, grisHover, grisMetal, amarilloEspada, textoClaro);
